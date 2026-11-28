@@ -295,7 +295,11 @@ for (const [tripId, times] of stopTimesByTrip) {
 			headsign,
 			shapeId,
 			tripCount: 1,
-			stops: tripOut.stops.map(({ id, name, onRequest }) => ({ id, name, onRequest })),
+			// Only real stops: points the bus just passes (no pickup, no drop-off — e.g. a terminus loop's technical
+			// platform) aren't shown to passengers.
+			stops: tripOut.stops
+				.filter((s) => !(s.noPickup && s.noDropOff))
+				.map(({ id, name, onRequest, noPickup }) => ({ id, name, onRequest, dropOffOnly: noPickup })),
 		});
 	}
 }

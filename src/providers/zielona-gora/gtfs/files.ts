@@ -65,6 +65,8 @@ export type GtfsLineStop = {
 	name: string;
 	/** Request stop (na żądanie). Missing in feeds built before it was added. */
 	onRequest?: boolean;
+	/** Passengers only get off here (e.g. an arrival-only terminus platform). Missing in older feeds. */
+	dropOffOnly?: boolean;
 };
 
 export type GtfsLineVariant = {

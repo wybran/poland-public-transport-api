@@ -67,6 +67,7 @@ export const zLineResponse = z.object({
 					id: z.number(),
 					name: z.string(),
 					onRequest: z.boolean().optional().meta({ description: "Request stop (na żądanie) on this variant" }),
+					dropOffOnly: z.boolean().optional().meta({ description: "Passengers only get off here on this variant" }),
 				}),
 			),
 		}),
