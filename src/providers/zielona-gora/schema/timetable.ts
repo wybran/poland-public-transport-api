@@ -62,7 +62,13 @@ export const zLineResponse = z.object({
 			tripCount: z.number().meta({
 				description: "Trips in the feed following this stop sequence — the most common variants come first",
 			}),
-			stops: z.array(z.object({ id: z.number(), name: z.string() })),
+			stops: z.array(
+				z.object({
+					id: z.number(),
+					name: z.string(),
+					onRequest: z.boolean().optional().meta({ description: "Request stop (na żądanie) on this variant" }),
+				}),
+			),
 		}),
 	),
 });

@@ -295,7 +295,7 @@ for (const [tripId, times] of stopTimesByTrip) {
 			headsign,
 			shapeId,
 			tripCount: 1,
-			stops: tripOut.stops.map(({ id, name }) => ({ id, name })),
+			stops: tripOut.stops.map(({ id, name, onRequest }) => ({ id, name, onRequest })),
 		});
 	}
 }

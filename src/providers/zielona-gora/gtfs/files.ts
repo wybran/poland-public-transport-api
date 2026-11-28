@@ -60,7 +60,12 @@ export type GtfsLine = {
 	name: string;
 };
 
-export type GtfsLineStop = { id: number; name: string };
+export type GtfsLineStop = {
+	id: number;
+	name: string;
+	/** Request stop (na żądanie). Missing in feeds built before it was added. */
+	onRequest?: boolean;
+};
 
 export type GtfsLineVariant = {
 	directionId: number;
