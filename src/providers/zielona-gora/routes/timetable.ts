@@ -150,6 +150,7 @@ export const timetable = new Hono<AppEnv>()
 					courseId: d.courseId,
 					onRequest: d.onRequest,
 					dropOffOnly: d.dropOffOnly,
+					directionId: d.directionId,
 				})),
 			});
 		},

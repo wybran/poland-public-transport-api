@@ -94,6 +94,9 @@ export const zScheduleResponse = z.object({
 			}),
 			onRequest: z.boolean().meta({ description: "Request stop (na żądanie)" }),
 			dropOffOnly: z.boolean(),
+			directionId: z.number().optional().meta({
+				description: "Direction of the trip (0/1), as in /v1/zg/lines/{lineId} variants — a line may stop here both ways",
+			}),
 		}),
 	),
 });

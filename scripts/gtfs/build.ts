@@ -280,6 +280,7 @@ for (const [tripId, times] of stopTimesByTrip) {
 			courseId,
 			onRequest: stop.onRequest,
 			dropOffOnly: stop.noPickup,
+			directionId,
 		});
 		schedules.set(key, list);
 	}

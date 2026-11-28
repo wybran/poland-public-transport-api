@@ -93,6 +93,8 @@ export type GtfsDeparture = {
 	onRequest: boolean;
 	/** Bus only drops off here (last stop / alighting only) */
 	dropOffOnly: boolean;
+	/** GTFS direction of the trip (0/1). Missing in feeds built before it was added. */
+	directionId?: number;
 };
 
 export type GtfsTripStop = {
