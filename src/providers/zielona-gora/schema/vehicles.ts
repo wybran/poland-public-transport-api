@@ -119,6 +119,9 @@ const validVehicles = (rows: unknown[]) =>
 		} catch {
 			parsed = row;
 		}
+		// Direction "D", line "-": a technical run (PRZEJAZD TECHNICZNY) — a bus driving to where its first course
+		// starts or back to the depot, no passengers. Not a bus anyone can catch, so not listed, and not a surprise.
+		if (Array.isArray(parsed) && parsed[4] === "D") return [];
 		const result = zRawVehicle.safeParse(parsed);
 		if (result.success) return [result.data];
 		console.warn("Skipped a vehicle MZK sent in an unexpected shape", {
