@@ -1,4 +1,4 @@
-import { NotFoundError } from "../../../lib/errors";
+import { NotFoundError, UpstreamError } from "../../../lib/errors";
 import { jsLiteralToJson } from "../planner/js-literal";
 import { decodeEntities, z, zLocation } from "./common";
 
@@ -47,9 +47,10 @@ const zRawConnection = z.object({
 	wait_time: z.number(),
 	transit_distance: z.number(),
 	walk_distance: z.number(),
-	journey_start: z.number(),
-	journey_end: z.number(),
-	journey_duration: z.number(),
+	// null on a walk-only connection (destination close by): no bus, so no ticket time
+	journey_start: z.number().nullable(),
+	journey_end: z.number().nullable(),
+	journey_duration: z.number().nullable(),
 	data: z.array(zRow),
 });
 
@@ -212,7 +213,13 @@ export const parsePlannerResponse = (
 	if (errorCode) throw new NotFoundError("No connection found", "NO_CONNECTION");
 
 	const literal = /<!\[CDATA\[([\s\S]*)\]\]>/.exec(text)?.[1] ?? "[]";
-	const raw = z.array(zRawConnection).parse(JSON.parse(jsLiteralToJson(literal)));
+	let raw: z.infer<typeof zRawConnection>[];
+	try {
+		raw = z.array(zRawConnection).parse(JSON.parse(jsLiteralToJson(literal)));
+	} catch (error) {
+		// MZK's format, not our bug: a 502 like every other upstream surprise, not a bare 500
+		throw new UpstreamError("Unexpected planner response", { cause: error });
+	}
 
 	return {
 		connections: raw.map((c) => {
@@ -227,7 +234,7 @@ export const parsePlannerResponse = (
 				transitDistanceMeters: c.transit_distance,
 				walkDistanceMeters: c.walk_distance,
 				transfers: Math.max(0, legs.filter((l) => l.type === "bus").length - 1),
-				ticketTimeSeconds: c.journey_duration,
+				ticketTimeSeconds: c.journey_duration ?? 0,
 				legs,
 			};
 		}),
