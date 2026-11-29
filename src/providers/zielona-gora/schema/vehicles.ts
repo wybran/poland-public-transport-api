@@ -107,20 +107,34 @@ const zRawVehicle = z
 		}),
 	);
 
+/**
+ * Each bus checked on its own: one odd row (seen now and then as buses start or end service) used to fail the
+ * whole list, and with it the map. A bad row is left out and logged raw, so the schema can be fixed.
+ */
+const validVehicles = (rows: unknown[]) =>
+	rows.flatMap((row) => {
+		let parsed: unknown;
+		try {
+			parsed = typeof row === "string" ? JSON.parse(row) : row;
+		} catch {
+			parsed = row;
+		}
+		const result = zRawVehicle.safeParse(parsed);
+		if (result.success) return [result.data];
+		console.warn("Skipped a vehicle MZK sent in an unexpected shape", {
+			row,
+			issues: result.error.issues.slice(0, 3),
+		});
+		return [];
+	});
+
 export const zGetVehiclesUpstream = z
 	.object({
 		// An empty <VL/> parses to "" instead of an object
 		VL: z.preprocess(
 			asObject,
 			z.object({
-				p: z
-					.array(
-						z
-							.string()
-							.transform((str) => JSON.parse(str))
-							.pipe(zRawVehicle),
-					)
-					.default([]),
+				p: z.array(z.unknown()).default([]).transform(validVehicles),
 			}),
 		),
 	})
