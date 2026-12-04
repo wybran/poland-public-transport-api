@@ -29,7 +29,6 @@
 Not found what you're looking for?  [**Contribute new providers »**](https://github.com/konhi/poland-public-transport-api/blob/main/CONTRIBUTING.MD)
 
 ## ✨ Features
-- **🔌 CORS:** fetch data in your cool webapp
 - **🥰 Fully Free:** no keys and ratelimits, open-source - you can deploy your own instance
 - **💨 Fast**: headers-based caching
 - **🔒 Safe**: validates data to check external servers
