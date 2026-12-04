@@ -26,7 +26,10 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  GTFS_URL: https://www.mzk.zgora.pl/storage/website/dla_deweloperow_gdttq.zip
+  # Our Worker's mirror of MZK's zip (src/index.ts): MZK times out for GitHub's
+  # non-Polish IPs. Same ETag as MZK. Read by build.ts too. Steps calling it
+  # send secret GTFS_MIRROR_TOKEN (same value as the Worker secret).
+  GTFS_URL: https://api.mzk.wybran.dev/internal/gtfs.zip
 
 jobs:
   deploy:
@@ -43,9 +46,12 @@ jobs:
 
       - name: Check GTFS feed version
         id: gtfs
+        env:
+          GTFS_MIRROR_TOKEN: ${{ secrets.GTFS_MIRROR_TOKEN }}
         run: |
-          # MZK's server often times out for non-Polish IPs — retry a few times
-          etag=$(curl -sfI --connect-timeout 20 --retry 4 --retry-delay 10 --retry-all-errors "$GTFS_URL" \
+          # Retry: the mirror answers 502 while MZK is briefly unreachable
+          etag=$(curl -sfI --connect-timeout 20 --retry 4 --retry-delay 10 --retry-all-errors \
+            -H "X-Mirror-Token: $GTFS_MIRROR_TOKEN" "$GTFS_URL" \
             | grep -i '^etag:' | cut -d' ' -f2- | tr -cd 'A-Za-z0-9-' || true)
           echo "etag=${etag:-unknown}" >> "$GITHUB_OUTPUT"
 
@@ -95,6 +101,8 @@ jobs:
       - name: Build GTFS timetable
         if: steps.run.outputs.deploy == 'true'
         run: node scripts/gtfs/build.ts --cache-dir .gtfs-cache
+        env:
+          GTFS_MIRROR_TOKEN: ${{ secrets.GTFS_MIRROR_TOKEN }}
 
       # ETag of the feed actually built (differs from the one checked above
       # when MZK was unreachable and the cached feed was used)

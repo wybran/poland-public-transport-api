@@ -5,6 +5,10 @@
  * Shared by the build script (Node) and the Worker — keep it dependency-free.
  */
 
+/** MZK's GTFS zip — downloaded by the build, mirrored by the Worker (/internal/gtfs.zip). */
+export const GTFS_SOURCE_URL =
+	"https://www.mzk.zgora.pl/storage/website/dla_deweloperow_gdttq.zip";
+
 /** Trips are grouped into buckets so the feed fits the Static Assets file limit. */
 export const TRIP_BUCKETS = 64;
 

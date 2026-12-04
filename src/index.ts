@@ -2,9 +2,10 @@ import { Hono } from "hono";
 import { registerDocs } from "./lib/docs";
 import type { AppEnv } from "./lib/env";
 import { errorHandler, errorResponse } from "./lib/errors";
-import { cors } from "./lib/http";
+import { cors, REQUEST_HEADERS } from "./lib/http";
 import { annotate } from "./lib/tracing";
 import { zielonaGora } from "./providers/zielona-gora";
+import { GTFS_SOURCE_URL } from "./providers/zielona-gora/gtfs/files";
 import { pushNewAlerts } from "./providers/zielona-gora/alert-push";
 
 const app = new Hono<AppEnv>();
@@ -30,6 +31,53 @@ app.all("/zg/*", async (c) => {
 	out.headers.set("Deprecation", "true");
 	out.headers.set("Link", `<${url.pathname}>; rel="successor-version"`);
 	return out;
+});
+
+/**
+ * Mirror of MZK's GTFS zip for the GitHub Actions build (scripts/gtfs/build.ts):
+ * MZK times out for GitHub's non-Polish IPs, Cloudflare gets through.
+ * Direct first, then our Polish relay (see src/lib/upstream.ts). Undocumented;
+ * ETag/Last-Modified are passed through, so CI's "feed changed?" check works.
+ * Needs the `X-Mirror-Token` header = secret `GTFS_MIRROR_TOKEN`; unset secret → 404.
+ */
+const sameToken = (given: string | undefined, expected: string) => {
+	const a = new TextEncoder().encode(given ?? "");
+	const b = new TextEncoder().encode(expected);
+	return a.byteLength === b.byteLength && crypto.subtle.timingSafeEqual(a, b);
+};
+app.get("/internal/gtfs.zip", async (c) => {
+	const { MZK_PROXY_URL, MZK_PROXY_TOKEN, GTFS_MIRROR_TOKEN } = c.env as {
+		MZK_PROXY_URL?: string;
+		MZK_PROXY_TOKEN?: string;
+		GTFS_MIRROR_TOKEN?: string;
+	};
+	if (!GTFS_MIRROR_TOKEN || !sameToken(c.req.header("X-Mirror-Token"), GTFS_MIRROR_TOKEN)) {
+		return c.notFound();
+	}
+	const routes: [string, Record<string, string>][] = [[GTFS_SOURCE_URL, REQUEST_HEADERS]];
+	if (MZK_PROXY_URL) {
+		routes.push([
+			GTFS_SOURCE_URL.replace(/^https?:\/\/[^/]+/, MZK_PROXY_URL),
+			{ ...REQUEST_HEADERS, "X-Proxy-Token": MZK_PROXY_TOKEN ?? "" },
+		]);
+	}
+	for (const [url, headers] of routes) {
+		const res = await fetch(url, {
+			method: c.req.method, // HEAD stays HEAD: CI's version check doesn't pull 2 MB
+			headers,
+			signal: AbortSignal.timeout(30_000),
+		}).catch(() => null);
+		if (!res?.ok) continue;
+		const out = new Response(res.body, { headers: { "Content-Type": "application/zip" } });
+		for (const h of ["ETag", "Last-Modified", "Content-Length"]) {
+			const v = res.headers.get(h);
+			if (v) out.headers.set(h, v);
+		}
+		// Workers Caching would serve a cached copy without checking the token
+		out.headers.set("Cache-Control", "no-store");
+		return out;
+	}
+	return errorResponse(c, 502, { error: "MZK GTFS feed unreachable", code: "UPSTREAM_ERROR" });
 });
 
 registerDocs(app);

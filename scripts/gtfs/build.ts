@@ -21,6 +21,7 @@ import {
 	BUNDLE_FORMAT,
 	BUNDLE_STOP_FLAGS,
 	GTFS_PATHS,
+	GTFS_SOURCE_URL,
 	type GtfsBundle,
 	type GtfsCalendarDay,
 	type GtfsDeparture,
@@ -37,8 +38,8 @@ import {
 } from "../../src/providers/zielona-gora/gtfs/files.ts";
 import { parseCsv } from "./csv.ts";
 
-const SOURCE_URL =
-	"https://www.mzk.zgora.pl/storage/website/dla_deweloperow_gdttq.zip";
+// CI downloads through our Worker's mirror (MZK times out for GitHub's IPs); meta keeps the MZK URL
+const DOWNLOAD_URL = process.env.GTFS_URL || GTFS_SOURCE_URL;
 
 const { values: args } = parseArgs({
 	options: {
@@ -64,8 +65,11 @@ const download = async (): Promise<Omit<Source, "files"> & { zip: Uint8Array }> 
 	for (const [attempt, delay] of delays.entries()) {
 		await sleep(delay);
 		try {
-			const res = await fetch(SOURCE_URL, {
-				headers: { "User-Agent": "poland-public-transport-api GTFS builder" },
+			const res = await fetch(DOWNLOAD_URL, {
+				headers: {
+					"User-Agent": "poland-public-transport-api GTFS builder",
+					"X-Mirror-Token": process.env.GTFS_MIRROR_TOKEN ?? "",
+				},
 				signal: AbortSignal.timeout(60_000),
 			});
 			if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -367,7 +371,7 @@ const meta: GtfsMeta = {
 	feedVersion: info.feed_version ?? "",
 	validFrom: isoDate(info.feed_start_date ?? calendarDays[0]?.date.replaceAll("-", "") ?? ""),
 	validTo: isoDate(info.feed_end_date ?? calendarDays.at(-1)?.date.replaceAll("-", "") ?? ""),
-	sourceUrl: args.zip ? `file:${args.zip}` : SOURCE_URL,
+	sourceUrl: args.zip ? `file:${args.zip}` : GTFS_SOURCE_URL,
 	sourceEtag: source.etag,
 	sourceLastModified: source.lastModified,
 	generatedAt: new Date().toISOString(),
