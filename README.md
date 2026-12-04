@@ -81,6 +81,7 @@ All routes are versioned under `/v1`. Within a version fields and error codes ar
 | `GET /v1/zg/stops/:stopId/schedule?date=&line=` | Full-day scheduled departures from a stop; `?line=27` for a single line's timetable | 5 min |
 | `GET /v1/zg/courses/:courseId?date=` | One course (kurs): all stops with times and route geometry | 5 min |
 | `GET /v1/zg/shapes/:shapeId` | Route geometry | 5 min |
+| `GET /v1/zg/timetable` | The whole timetable in one gzipped response (~1.3 MB) for apps that keep it offline — download again only when `feed.version` in `/calendar` changes; `ETag` / `If-None-Match` supported | 1 h |
 
 Stop ids and `courseId` are the same in both — e.g. take `courseId` of a live vehicle and get its whole course from `/v1/zg/courses/:courseId`.
 Times after midnight are returned as `00:04` with `"nextDay": true`.

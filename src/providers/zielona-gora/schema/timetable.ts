@@ -128,3 +128,32 @@ export const zShapeResponse = z.object({
 	id: z.string(),
 	path: z.array(zLocation),
 });
+
+export const zTimetableBundleResponse = z
+	.object({
+		format: z.number().meta({ description: "Bundle format; apps re-download when it changes" }),
+		feed: zCalendarResponse.shape.feed,
+		days: zCalendarResponse.shape.days,
+		stops: z.array(
+			z.object({
+				id: z.number(),
+				name: z.string(),
+				lat: z.number(),
+				lon: z.number(),
+				lines: z.array(z.string()).meta({ description: "Empty = no bus stops here" }),
+				directions: z.array(z.string()),
+			}),
+		),
+		lines: z.array(zLineResponse),
+		shapes: z.record(z.string(), z.array(z.array(z.number()))).meta({
+			description: "shapeId → [lat, lon] points",
+		}),
+		trips: z.array(z.array(z.unknown())).meta({
+			description:
+				"`[courseId, serviceId, lineId, headsign, directionId, shapeId | null, stopTimes]`. stopTimes is flat: `stopId, arrival, departure, flags` per stop; times in minutes after the service day's midnight (may pass 1440); flags: 1 = request stop, 2 = no pickup, 4 = no drop-off.",
+		}),
+	})
+	.meta({
+		description:
+			"The whole timetable for offline use (~7 MB, ~1.3 MB gzipped). Fetch once per `feed.version` from /v1/zg/calendar (and when `format` changes).",
+	});

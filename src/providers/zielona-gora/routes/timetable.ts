@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { describeRoute } from "hono-openapi";
 import { CACHE, edgeCache } from "../../../lib/cache";
 import type { AppEnv } from "../../../lib/env";
-import { NotFoundError } from "../../../lib/errors";
+import { NotFoundError, UpstreamError } from "../../../lib/errors";
 import {
 	errorResponses,
 	idParam,
@@ -28,7 +28,9 @@ import {
 	zLinesResponse,
 	zScheduleResponse,
 	zShapeResponse,
+	zTimetableBundleResponse,
 } from "../schema/timetable";
+import { BUNDLE_FORMAT, GTFS_PATHS } from "../gtfs/files";
 
 /**
  * Scheduled timetable from MZK's GTFS feed (refreshed daily, see scripts/gtfs).
@@ -211,6 +213,50 @@ export const timetable = new Hono<AppEnv>()
 				`Course ${courseId} doesn't run on ${date}`,
 				"COURSE_NOT_RUNNING",
 			);
+		},
+	)
+
+	.get(
+		"/timetable",
+		describeRoute({
+			operationId: "getZgTimetableBundle",
+			description:
+				"The whole timetable in one gzipped response, for apps that keep it on the device (offline). Download it again only when `feed.version` in /v1/zg/calendar changes. Supports `If-None-Match` (ETag = format and feed version).",
+			responses: {
+				200: jsonResponse(zTimetableBundleResponse, "Timetable bundle"),
+				502: errorResponses[502],
+			},
+		}),
+		async (c) => {
+			const gtfs = new GtfsStore(c.env.ASSETS);
+			const etag = `"${BUNDLE_FORMAT}-${(await gtfs.meta()).feedVersion}"`;
+			const headers = {
+				ETag: etag,
+				// Same URL for every feed version — the ETag tells apps whether theirs is current
+				"Cache-Control": "public, max-age=3600",
+				Vary: "Accept-Encoding",
+			};
+			if (c.req.header("If-None-Match") === etag) {
+				return new Response(null, { status: 304, headers });
+			}
+			// Pre-gzipped at build time: no CPU spent compressing ~7 MB per request
+			const gzip = /\bgzip\b/.test(c.req.header("Accept-Encoding") ?? "");
+			const path = gzip ? `${GTFS_PATHS.bundle}.gz` : GTFS_PATHS.bundle;
+			const file = await c.env.ASSETS.fetch(`https://assets.local${path}`);
+			if (!file.ok) {
+				throw new UpstreamError("Timetable bundle not built — run `pnpm gtfs`", {
+					code: "TIMETABLE_UNAVAILABLE",
+				});
+			}
+			return new Response(file.body, {
+				headers: {
+					...headers,
+					"Content-Type": "application/json; charset=utf-8",
+					...(gzip ? { "Content-Encoding": "gzip" } : {}),
+				},
+				// Body is already gzip: the runtime must send it as is
+				encodeBody: gzip ? "manual" : "automatic",
+			});
 		},
 	)
 

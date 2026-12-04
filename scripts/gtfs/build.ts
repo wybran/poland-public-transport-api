@@ -14,9 +14,14 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
+import { gzipSync } from "node:zlib";
 import { unzipSync } from "fflate";
+import { lineColors } from "../../src/providers/zielona-gora/line-colors.ts";
 import {
+	BUNDLE_FORMAT,
+	BUNDLE_STOP_FLAGS,
 	GTFS_PATHS,
+	type GtfsBundle,
 	type GtfsCalendarDay,
 	type GtfsDeparture,
 	type GtfsLine,
@@ -231,6 +236,7 @@ const emit = (path: string, data: unknown) => outFiles.set(path, data);
 const schedules = new Map<string, GtfsDeparture[]>(); // key: serviceId|stopId
 const variants = new Map<string, GtfsLineVariant>(); // key: lineId|dir|shape|stops
 const buckets = new Map<string, GtfsTripBucket>();
+const allTrips: GtfsTrip[] = [];
 
 for (const [tripId, times] of stopTimesByTrip) {
 	const trip = tripById.get(tripId);
@@ -261,6 +267,7 @@ for (const [tripId, times] of stopTimesByTrip) {
 		})),
 	};
 
+	allTrips.push(tripOut);
 	const bucketPath = GTFS_PATHS.tripBucket(
 		splitServiceId(serviceId).version,
 		courseId,
@@ -322,6 +329,7 @@ for (const [key, variant] of variants) {
 	list.push(variant);
 	variantsByLine.set(lineId, list);
 }
+const lineDetails: GtfsLineDetails[] = [];
 for (const line of lines) {
 	const details: GtfsLineDetails = {
 		...line,
@@ -330,9 +338,11 @@ for (const line of lines) {
 		),
 	};
 	emit(GTFS_PATHS.line(line.id), details);
+	lineDetails.push(details);
 }
 
 // shapes
+const shapeById: Record<string, GtfsShape> = {};
 const shapePoints = new Map<string, { seq: number; lat: number; lon: number }[]>();
 for (const p of shapes) {
 	const list = shapePoints.get(p.shape_id ?? "") ?? [];
@@ -348,6 +358,7 @@ for (const [shapeId, points] of shapePoints) {
 		.sort((a, b) => a.seq - b.seq)
 		.map((p) => [p.lat, p.lon]);
 	emit(GTFS_PATHS.shape(shapeId), shape);
+	shapeById[shapeId] = shape;
 }
 
 const info = feedInfo[0] ?? {};
@@ -396,17 +407,57 @@ const stopDirections: GtfsStopDirections = Object.fromEntries(
 	]),
 );
 emit(GTFS_PATHS.stopDirections, stopDirections);
-emit(
-	GTFS_PATHS.stops,
-	stops.map(
-		(s): GtfsStop => ({
-			id: Number(s.stop_id),
-			name: s.stop_name ?? "",
-			lat: Number(s.stop_lat),
-			lon: Number(s.stop_lon),
-		}),
-	),
+const gtfsStops = stops.map(
+	(s): GtfsStop => ({
+		id: Number(s.stop_id),
+		name: s.stop_name ?? "",
+		lat: Number(s.stop_lat),
+		lon: Number(s.stop_lon),
+	}),
 );
+emit(GTFS_PATHS.stops, gtfsStops);
+
+// ---------- bundle: everything above in one file, for offline apps ----------
+
+/** "25:10" → 1510 */
+const minutes = (time: string) => {
+	const [h = 0, m = 0] = time.split(":").map(Number);
+	return h * 60 + m;
+};
+const flagsOf = (s: GtfsTrip["stops"][number]) =>
+	(s.onRequest ? BUNDLE_STOP_FLAGS.onRequest : 0) |
+	(s.noPickup ? BUNDLE_STOP_FLAGS.noPickup : 0) |
+	(s.noDropOff ? BUNDLE_STOP_FLAGS.noDropOff : 0);
+const publishedAt = source.lastModified ? new Date(source.lastModified) : null;
+const bundle: GtfsBundle = {
+	format: BUNDLE_FORMAT,
+	feed: {
+		publisher: meta.publisher,
+		version: meta.feedVersion,
+		validFrom: meta.validFrom,
+		validTo: meta.validTo,
+		publishedAt: publishedAt && !Number.isNaN(publishedAt.getTime()) ? publishedAt.toISOString() : null,
+		generatedAt: meta.generatedAt,
+	},
+	days: calendarDays.map(({ date, dayType, serviceId }) => ({ date, dayType, serviceId })),
+	stops: gtfsStops.map((s) => ({
+		...s,
+		lines: stopLines[s.id] ?? [],
+		directions: stopDirections[s.id] ?? [],
+	})),
+	lines: lineDetails.map((l) => ({ ...l, ...lineColors(l.name) })),
+	shapes: shapeById,
+	trips: allTrips.map((t) => [
+		t.courseId,
+		t.serviceId,
+		t.lineId,
+		t.headsign,
+		t.directionId,
+		t.shapeId,
+		t.stops.flatMap((s) => [s.id, minutes(s.arrival), minutes(s.departure), flagsOf(s)]),
+	]),
+};
+emit(GTFS_PATHS.bundle, bundle);
 
 // ---------- write ----------
 
@@ -420,6 +471,8 @@ for (const [path, data] of outFiles) {
 	bytes += Buffer.byteLength(json);
 	await mkdir(dirname(file), { recursive: true });
 	await writeFile(file, json);
+	// The bundle is big: also stored gzipped, served as is by the Worker (no compression per request)
+	if (path === GTFS_PATHS.bundle) await writeFile(`${file}.gz`, gzipSync(json, { level: 9 }));
 }
 
 console.log(

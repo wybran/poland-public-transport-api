@@ -21,6 +21,7 @@ export const GTFS_PATHS = {
 	tripBucket: (version: string, courseId: number) =>
 		`/gtfs/trips/${version}/${courseId % TRIP_BUCKETS}.json`,
 	shape: (shapeId: string) => `/gtfs/shapes/${encodeURIComponent(shapeId)}.json`,
+	bundle: "/gtfs/bundle.json",
 };
 
 export type GtfsMeta = {
@@ -122,3 +123,35 @@ export type GtfsTripBucket = Record<string, GtfsTrip>;
 
 /** Shape polyline as [lat, lon] pairs. */
 export type GtfsShape = [number, number][];
+
+/**
+ * The whole timetable in one file, for apps to keep on the device (offline). Downloaded once per
+ * `feed.version`; bump `format` on any breaking change so apps fetch it again.
+ * Compact on purpose (~6 MB JSON, ~1.5 MB gzipped): trips carry stop times as flat numbers.
+ */
+export const BUNDLE_FORMAT = 1;
+
+/** Stop flags in `GtfsBundleTrip` stop times. */
+export const BUNDLE_STOP_FLAGS = { onRequest: 1, noPickup: 2, noDropOff: 4 } as const;
+
+export type GtfsBundle = {
+	format: number;
+	feed: {
+		publisher: string;
+		version: string;
+		validFrom: string;
+		validTo: string;
+		publishedAt: string | null;
+		generatedAt: string;
+	};
+	days: { date: string; dayType: string; serviceId: string }[];
+	/** Every GTFS stop; `lines` empty = no bus stops there. */
+	stops: (GtfsStop & { lines: string[]; directions: string[] })[];
+	lines: (GtfsLineDetails & { color: string; textColor: string })[];
+	shapes: Record<string, GtfsShape>;
+	/**
+	 * `[courseId, serviceId, lineId, headsign, directionId, shapeId, stopTimes]`; stopTimes is flat:
+	 * `stopId, arrival, departure, flags` per stop, times in minutes after the service day's midnight (may pass 1440).
+	 */
+	trips: [number, string, string, string, number, string | null, number[]][];
+};
