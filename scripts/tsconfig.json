@@ -6,5 +6,6 @@
     // Node's type stripping needs explicit .ts extensions in imports
     "allowImportingTsExtensions": true
   },
-  "include": ["./**/*.ts"]
+  "include": ["./**/*.ts", "../src/**/*.test.ts"],
+  "exclude": []
 }

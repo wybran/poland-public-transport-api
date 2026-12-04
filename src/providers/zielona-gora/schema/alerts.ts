@@ -1,3 +1,4 @@
+import { textKey } from "../../../lib/text-key";
 import { decodeEntities, z } from "./common";
 
 // /News/GetMessagesJson — the scrolling announcement bar on rj.mzk.zgora.pl.
@@ -21,6 +22,10 @@ export const htmlToText = (html: string) =>
 export const zAlertsResponse = z.object({
 	alerts: z.array(
 		z.object({
+			key: z.string().meta({
+				description:
+					"Stable key derived from the text (MZK gives no ids): same text, same key — for links and push notifications. Not an `alertId` for /v1/zg/alerts/{alertId}",
+			}),
 			text: z.string(),
 			html: z.string().meta({ description: "As published by MZK (may contain HTML)" }),
 		}),
@@ -33,7 +38,8 @@ export const zGetAlertsUpstream = z
 		(messages): z.infer<typeof zAlertsResponse> => ({
 			alerts: messages
 				.map((m) => ({ text: htmlToText(m.message), html: m.message }))
-				.filter((m) => m.text !== ""),
+				.filter((m) => m.text !== "")
+				.map((m) => ({ key: textKey(m.text), ...m })),
 		}),
 	);
 

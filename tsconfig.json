@@ -12,5 +12,7 @@
     // Don't pull @types/node into Worker code
     "types": []
   },
-  "include": ["src", "worker-configuration.d.ts"]
+  "include": ["src", "worker-configuration.d.ts"],
+  // Tests run under Node (`pnpm test`) and are typechecked with scripts/tsconfig.json
+  "exclude": ["src/**/*.test.ts"]
 }

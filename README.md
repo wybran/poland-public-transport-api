@@ -62,7 +62,7 @@ All routes are versioned under `/v1`. Within a version fields and error codes ar
 | `GET /v1/zg/stops` | All stops with location | 1 h |
 | `GET /v1/zg/stops/search?q=&near=` | Find stops by name (diacritics-insensitive, `q=lezyca` finds Łężyca) and/or nearest to `lat,lon` | 5 min |
 | `GET /v1/zg/stops/:stopId` | Stop details and lines serving it | 1 h |
-| `GET /v1/zg/alerts` | Current MZK announcements (detours, timetable changes); empty when there are none | 1 min |
+| `GET /v1/zg/alerts` | Current MZK announcements (detours, timetable changes) with a stable `key` (hash of the text — MZK gives no ids); empty when there are none | 1 min |
 | `GET /v1/zg/alerts/:alertId` | Full text of a dispatcher message | 1 min |
 | `GET /v1/zg/stops/:stopId/departures?line=&courseId=` | Real-time departures from a stop. `courseId=2421` returns just that course (a few hundred bytes — for live activities / ongoing notifications); empty list = already left | 10 s |
 | `GET /v1/zg/departures/nearby?near=lat,lon` | Real-time departures from the nearest stops in one call. Optional `radius` (m, default 500), `stops` (max 8, default 4), `perStop` (default 6), `line` | 10 s |
@@ -91,6 +91,8 @@ Responses are cached at Cloudflare's edge (per data center). Concurrent requests
 - `X-Data-Source: gtfs` (status `203`) — MZK was unreachable, so `/v1/zg/stops` was built from the GTFS timetable (same ids and names, some live-only fields empty)
 
 Requests to MZK time out after 4 s and are retried once — MZK sometimes hangs for Cloudflare's servers while an immediate retry works.
+
+**Push notifications** — a cron (every 2 min) checks `/alerts` and sends each new MZK announcement to the FCM topic `alerts` (Polish, like MZK's text) with `data.path = /alert/<key>` (`key` of the announcement in `/alerts`, a hash of its text). No device tokens are stored: apps subscribe to the topic themselves. Setup: `wrangler secret put FIREBASE_SERVICE_ACCOUNT` (the Firebase service account JSON key); the `ALERTS_STATE` KV namespace is created on first deploy. The first run only remembers the current announcements; locally: `wrangler dev --test-scheduled`, then `curl "localhost:8787/__scheduled"`.
 
 Apps may send `X-App-Name` / `X-App-Version` headers; they're recorded in traces to tell app versions apart. No user or device identifiers are collected.
 

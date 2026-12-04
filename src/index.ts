@@ -5,6 +5,7 @@ import { errorHandler, errorResponse } from "./lib/errors";
 import { cors } from "./lib/http";
 import { annotate } from "./lib/tracing";
 import { zielonaGora } from "./providers/zielona-gora";
+import { pushNewAlerts } from "./providers/zielona-gora/alert-push";
 
 const app = new Hono<AppEnv>();
 
@@ -33,4 +34,10 @@ app.all("/zg/*", async (c) => {
 
 registerDocs(app);
 
-export default app;
+export default {
+	fetch: app.fetch,
+	/** Cron (wrangler.jsonc `triggers`): pushes new MZK announcements to the app. */
+	async scheduled(_controller, env, ctx) {
+		ctx.waitUntil(pushNewAlerts(env));
+	},
+} satisfies ExportedHandler<AppEnv["Bindings"]>;
