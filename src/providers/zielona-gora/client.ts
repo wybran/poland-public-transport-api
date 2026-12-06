@@ -5,6 +5,7 @@ import {
 	zGetAlertsUpstream,
 	zGetAlertTitleUpstream,
 } from "./schema/alerts";
+import { NEWS_BASE_URL, parseNewsList } from "./news-parse";
 import { zGetDeparturesUpstream } from "./schema/departures";
 import { zGetStopDetailsUpstream, zGetStopsUpstream } from "./schema/stops";
 import { zGetTripTrackUpstream } from "./schema/trip-track";
@@ -102,6 +103,22 @@ export const mzkClient = {
 	getAlertHtml: createEndpoint({
 		baseUrl: ZG_BASE_URL,
 		path: ({ id }: { id: number }) => `/News/GetMessageHtml?id=${id}`,
+		format: "text",
+		schema: z.string(),
+	}),
+
+	/** News list on MZK's website (16 newest). */
+	getNews: createEndpoint({
+		baseUrl: NEWS_BASE_URL,
+		path: () => "/aktualnosci/16/",
+		format: "text",
+		schema: z.string().transform(parseNewsList),
+	}),
+
+	/** One news article's HTML page; parsed by the route (the parser needs the slug). */
+	getNewsHtml: createEndpoint({
+		baseUrl: NEWS_BASE_URL,
+		path: ({ slug }: { slug: string }) => `/aktualnosci/${slug}`,
 		format: "text",
 		schema: z.string(),
 	}),

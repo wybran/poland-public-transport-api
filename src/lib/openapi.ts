@@ -50,11 +50,11 @@ export const idParam = <K extends string>(name: K) =>
 /**
  * Validates a short alphanumeric path parameter (e.g. line "N1", shape "538510").
  */
-export const slugParam = <K extends string>(name: K) =>
+export const slugParam = <K extends string>(name: K, pattern = /^[A-Za-z0-9_-]{1,32}$/) =>
 	validator(
 		"param",
 		z.object({
-			[name]: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/),
+			[name]: z.string().regex(pattern),
 		} as Record<K, z.ZodString>),
 		(result, c) => {
 			if (!result.success) {

@@ -7,6 +7,7 @@ import { annotate } from "./lib/tracing";
 import { zielonaGora } from "./providers/zielona-gora";
 import { GTFS_SOURCE_URL } from "./providers/zielona-gora/gtfs/files";
 import { pushNewAlerts } from "./providers/zielona-gora/alert-push";
+import { NEWS_CRON, pushNewNews } from "./providers/zielona-gora/news-push";
 
 const app = new Hono<AppEnv>();
 
@@ -84,8 +85,8 @@ registerDocs(app);
 
 export default {
 	fetch: app.fetch,
-	/** Cron (wrangler.jsonc `triggers`): pushes new MZK announcements to the app. */
-	async scheduled(_controller, env, ctx) {
-		ctx.waitUntil(pushNewAlerts(env));
+	/** Crons (wrangler.jsonc `triggers`): new MZK announcements every 5 min, news hourly → pushes. */
+	async scheduled(controller, env, ctx) {
+		ctx.waitUntil(controller.cron === NEWS_CRON ? pushNewNews(env) : pushNewAlerts(env));
 	},
 } satisfies ExportedHandler<AppEnv["Bindings"]>;

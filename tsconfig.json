@@ -8,6 +8,8 @@
     "skipLibCheck": true,
     "noUncheckedIndexedAccess": true,
     "noEmit": true,
+    // Modules that `node --test` loads import each other with .ts (no bundler there)
+    "allowImportingTsExtensions": true,
     "lib": ["ESNext"],
     // Don't pull @types/node into Worker code
     "types": []
