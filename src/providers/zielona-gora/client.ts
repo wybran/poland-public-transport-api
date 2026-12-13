@@ -11,6 +11,7 @@ import { zGetStopDetailsUpstream, zGetStopsUpstream } from "./schema/stops";
 import { zGetTripTrackUpstream } from "./schema/trip-track";
 import { zGetVehicleTimetableUpstream } from "./schema/vehicle-timetable";
 import { zGetVehiclesUpstream } from "./schema/vehicles";
+import { parseStopLines, parseTimetableMarks } from "./timetable-marks";
 
 const ZG_BASE_URL = "https://rj.mzk.zgora.pl" as const;
 
@@ -121,6 +122,25 @@ export const mzkClient = {
 		path: ({ slug }: { slug: string }) => `/aktualnosci/${slug}`,
 		format: "text",
 		schema: z.string(),
+	}),
+
+	/** A stop's timetable page: which MZK route id (and direction) each line has here. Changes with the timetable. */
+	getStopTimetableLines: createEndpoint({
+		baseUrl: ZG_BASE_URL,
+		path: ({ stopId }: { stopId: number }) => `/Timetable?stopId=${stopId}`,
+		cacheSeconds: 24 * 60 * 60,
+		format: "text",
+		schema: z.string().transform(parseStopLines),
+	}),
+
+	/** One day of a line's timetable at a stop, with MZK's trip marks and their legend (HTML only). */
+	getTimetableMarks: createEndpoint({
+		baseUrl: ZG_BASE_URL,
+		path: (q: { stopId: number; routeId: number; dir: number; date: string }) =>
+			`/Timetable?stopId=${q.stopId}&routeId=${q.routeId}&dir=${q.dir}&tId=0&date=${q.date}&start=${q.date}`,
+		cacheSeconds: 24 * 60 * 60,
+		format: "text",
+		schema: z.string().transform(parseTimetableMarks),
 	}),
 
 	/** Trip planner. The body is XML + JS literal, parsed by schema/planner.ts. */

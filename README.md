@@ -79,7 +79,7 @@ All routes are versioned under `/v1`. Within a version fields and error codes ar
 | `GET /v1/zg/stops/with-lines?line=` | All stops with the lines serving them and where buses from there head (`directions`, tells same-named stops apart), in one request — for map markers; `?line=27` keeps only that line's stops | 5 min |
 | `GET /v1/zg/lines` | All lines | 5 min |
 | `GET /v1/zg/lines/:lineId` | Line's route variants: stop sequences per direction, with `shapeId` | 5 min |
-| `GET /v1/zg/stops/:stopId/schedule?date=&line=` | Full-day scheduled departures from a stop; `?line=27` for a single line's timetable | 5 min |
+| `GET /v1/zg/stops/:stopId/schedule?date=&line=` | Full-day scheduled departures from a stop; `?line=27` for a single line's timetable, then with MZK's own trip `marks` (`["B","k"]`) and their `legend`, read from rj.mzk.zgora.pl's timetable page (cached a day; empty if MZK doesn't answer within 2.5 s) | 5 min |
 | `GET /v1/zg/courses/:courseId?date=` | One course (kurs): all stops with times and route geometry | 5 min |
 | `GET /v1/zg/shapes/:shapeId` | Route geometry | 5 min |
 | `GET /v1/zg/timetable` | The whole timetable in one gzipped response (~1.3 MB) for apps that keep it offline — download again only when `feed.version` in `/calendar` changes; `ETag` / `If-None-Match` supported | 1 h |

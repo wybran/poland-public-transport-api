@@ -97,8 +97,15 @@ export const zScheduleResponse = z.object({
 			directionId: z.number().optional().meta({
 				description: "Direction of the trip (0/1), as in /v1/zg/lines/{lineId} variants — a line may stop here both ways",
 			}),
+			marks: z.array(z.string()).meta({
+				description:
+					"MZK's own trip marks as on the paper timetable (e.g. [\"B\", \"k\"]), explained in `legend`. Only with a single `line`; empty when unmarked or MZK didn't answer",
+			}),
 		}),
 	),
+	legend: z
+		.array(z.object({ mark: z.string(), text: z.string() }))
+		.meta({ description: "What the `marks` mean, in MZK's words (Polish). Empty without marks" }),
 });
 
 export const zCourseResponse = z.object({

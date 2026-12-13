@@ -20,7 +20,9 @@ import {
 	todayInPoland,
 	toPath,
 } from "../gtfs/store";
+import { mzkClient } from "../client";
 import { lineColors } from "../line-colors";
+import { assignMarks, type LegendEntry, type MarkedDeparture } from "../timetable-marks";
 import {
 	zCalendarResponse,
 	zCourseResponse,
@@ -31,6 +33,27 @@ import {
 	zTimetableBundleResponse,
 } from "../schema/timetable";
 import { BUNDLE_FORMAT, GTFS_PATHS } from "../gtfs/files";
+
+/** Longest a schedule waits for MZK's trip marks (cached a day once fetched) before going out without them. */
+const MARKS_DEADLINE_MS = 2_500;
+
+/** MZK's marks for one line at a stop on a date, per GTFS direction (MZK's `dir` is direction_id + 1). */
+async function timetableMarks(stopId: number, lineNumber: string, date: string, directions: number[]) {
+	const route = (await mzkClient.getStopTimetableLines({ stopId })).find(
+		(l) => l.line.toUpperCase() === lineNumber,
+	);
+	if (!route) return null;
+	const pages = await Promise.all(
+		directions.map(async (directionId) => ({
+			directionId,
+			page: await mzkClient.getTimetableMarks({ stopId, routeId: route.routeId, dir: directionId + 1, date }),
+		})),
+	);
+	const byDirection = new Map<number, MarkedDeparture[]>(pages.map((p) => [p.directionId, p.page.departures]));
+	const legend = new Map<string, LegendEntry>();
+	for (const { page } of pages) for (const entry of page.legend) legend.set(entry.mark, entry);
+	return { byDirection, legend: [...legend.values()] };
+}
 
 /**
  * Scheduled timetable from MZK's GTFS feed (refreshed daily, see scripts/gtfs).
@@ -141,19 +164,42 @@ export const timetable = new Hono<AppEnv>()
 				.filter((d) => matchesLine(line, lineName.get(d.lineId) ?? d.lineId))
 				.sort((a, b) => a.time.localeCompare(b.time));
 
+			const rows = departures.map((d) => ({
+				...normalizeTime(d.time),
+				lineNumber: lineName.get(d.lineId) ?? d.lineId,
+				headsign: d.headsign,
+				courseId: d.courseId,
+				onRequest: d.onRequest,
+				dropOffOnly: d.dropOffOnly,
+				directionId: d.directionId,
+			}));
+
+			// MZK's trip marks for the classic one-line timetable. Best effort: the schedule never waits long
+			// for MZK, and never fails because of it.
+			const single = line?.size === 1 ? [...line][0] : undefined;
+			const directions = [...new Set(rows.map((d) => d.directionId ?? 0))];
+			const pending = single
+				? timetableMarks(stopId, single, date, directions).catch(() => null)
+				: Promise.resolve(null);
+			try {
+				// Finishes (and fills the upstream cache for the next request) even after the deadline below
+				c.executionCtx.waitUntil(pending);
+			} catch {
+				// No ExecutionContext (tests)
+			}
+			const marked = await Promise.race([
+				pending,
+				new Promise<null>((resolve) => setTimeout(() => resolve(null), MARKS_DEADLINE_MS)),
+			]);
+			const withMarks = assignMarks(rows, marked?.byDirection ?? new Map());
+			const used = new Set(withMarks.flatMap((d) => d.marks));
+
 			return c.json({
 				date,
 				dayTypes: days.map((d) => d.dayType),
 				stop: { id: stop.id, name: stop.name },
-				departures: departures.map((d) => ({
-					...normalizeTime(d.time),
-					lineNumber: lineName.get(d.lineId) ?? d.lineId,
-					headsign: d.headsign,
-					courseId: d.courseId,
-					onRequest: d.onRequest,
-					dropOffOnly: d.dropOffOnly,
-					directionId: d.directionId,
-				})),
+				departures: withMarks,
+				legend: (marked?.legend ?? []).filter((e) => used.has(e.mark)),
 			});
 		},
 	)
