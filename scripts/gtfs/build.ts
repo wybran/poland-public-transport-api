@@ -36,6 +36,7 @@ import {
 	type GtfsTrip,
 	type GtfsTripBucket,
 } from "../../src/providers/zielona-gora/gtfs/files.ts";
+import { chooseFeed, type FeedStats, serviceDates, todayInPoland } from "../../src/providers/zielona-gora/gtfs/feed-check.ts";
 import { parseCsv } from "./csv.ts";
 
 // CI downloads through our Worker's mirror (MZK times out for GitHub's IPs); meta keeps the MZK URL
@@ -102,23 +103,51 @@ const loadSource = async (): Promise<Source> => {
 	const cachedZip = cacheDir && join(cacheDir, "feed.zip");
 	const cachedMeta = cacheDir && join(cacheDir, "feed.json");
 
+	let fresh: Awaited<ReturnType<typeof download>>;
 	try {
-		const { zip, etag, lastModified } = await download();
-		if (cachedZip && cachedMeta) {
-			await mkdir(cacheDir, { recursive: true });
-			await writeFile(cachedZip, zip);
-			await writeFile(cachedMeta, JSON.stringify({ etag, lastModified }));
-		}
-		return { files: unzipSync(zip), etag, lastModified };
+		fresh = await download();
 	} catch (error) {
 		if (!cachedZip || !cachedMeta) throw error;
 		console.warn(`MZK unreachable — building from cached ${cachedZip}`);
-		const meta = JSON.parse(await readFile(cachedMeta, "utf8")) as {
-			etag: string | null;
-			lastModified: string | null;
-		};
-		return { files: unzipSync(await readFile(cachedZip)), ...meta };
+		return readCached(cachedZip, cachedMeta);
 	}
+
+	// A new feed must not leave today without a timetable: keep the last good one while it still covers today.
+	if (cachedZip && cachedMeta && (await exists(cachedZip))) {
+		const last = await readCached(cachedZip, cachedMeta);
+		const choice = chooseFeed(feedStats(unzipSync(fresh.zip)), feedStats(last.files), todayInPoland());
+		if (choice.use === "last") {
+			// Shown as an annotation on the GitHub Actions run
+			console.log(`::warning title=GTFS feed not used::Kept the last feed: ${choice.reason}`);
+			return last;
+		}
+	}
+
+	const { zip, etag, lastModified } = fresh;
+	if (cachedZip && cachedMeta) {
+		await mkdir(cacheDir, { recursive: true });
+		await writeFile(cachedZip, zip);
+		await writeFile(cachedMeta, JSON.stringify({ etag, lastModified }));
+	}
+	return { files: unzipSync(zip), etag, lastModified };
+};
+
+const exists = (path: string) => readFile(path).then(() => true, () => false);
+
+const readCached = async (zipPath: string, metaPath: string): Promise<Source> => {
+	const meta = JSON.parse(await readFile(metaPath, "utf8")) as {
+		etag: string | null;
+		lastModified: string | null;
+	};
+	return { files: unzipSync(await readFile(zipPath)), ...meta };
+};
+
+const feedStats = (files: Record<string, Uint8Array>): FeedStats => {
+	const rows = (name: string) => (files[name] ? parseCsv(new TextDecoder("utf-8").decode(files[name])) : []);
+	return {
+		dates: serviceDates(rows("calendar.txt"), rows("calendar_dates.txt")),
+		trips: rows("trips.txt").length,
+	};
 };
 
 const source = await loadSource();
