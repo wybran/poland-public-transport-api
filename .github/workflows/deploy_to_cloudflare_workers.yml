@@ -138,3 +138,21 @@ jobs:
         with:
           path: .gtfs-deployed
           key: gtfs-${{ steps.built.outputs.etag }}
+
+  # A failed scheduled run emails the repository owner: a week's notice to ask MZK for the next timetable before
+  # the app's "Timetable" tab runs empty (live data keeps working). Separate job, so deploys stay green.
+  timetable-expiry:
+    name: Timetable expiry
+    if: github.event_name == 'schedule' && github.event.schedule == '15 3 * * *'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail when MZK's timetable ends within 7 days
+        run: |
+          status=$(curl -sf --retry 4 --retry-delay 10 --retry-all-errors https://api.mzk.wybran.dev/v1/zg/status)
+          days=$(echo "$status" | jq -r '.timetable.daysLeft // empty')
+          valid_to=$(echo "$status" | jq -r '.timetable.validTo // empty')
+          echo "Timetable valid to ${valid_to:-?} (${days:-?} days left)"
+          if [ -z "$days" ] || [ "$days" -le 7 ]; then
+            echo "::error title=Timetable ends soon::MZK's GTFS is valid to ${valid_to:-unknown} (${days:-unknown} days left). Ask MZK to publish the next one."
+            exit 1
+          fi
