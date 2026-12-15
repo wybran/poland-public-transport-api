@@ -40,6 +40,8 @@ app.all("/zg/*", async (c) => {
  * Direct first, then our Polish relay (see src/lib/upstream.ts). Undocumented;
  * ETag/Last-Modified are passed through, so CI's "feed changed?" check works.
  * Needs the `X-Mirror-Token` header = secret `GTFS_MIRROR_TOKEN`; unset secret → 404.
+ * Secret `GTFS_FEED_URL`: MZK's private, always-current feed link (keep it out of this public repo);
+ * the public website zip (GTFS_SOURCE_URL) is the fallback, it lags behind mid-year changes.
  */
 const sameToken = (given: string | undefined, expected: string) => {
 	const a = new TextEncoder().encode(given ?? "");
@@ -47,20 +49,25 @@ const sameToken = (given: string | undefined, expected: string) => {
 	return a.byteLength === b.byteLength && crypto.subtle.timingSafeEqual(a, b);
 };
 app.get("/internal/gtfs.zip", async (c) => {
-	const { MZK_PROXY_URL, MZK_PROXY_TOKEN, GTFS_MIRROR_TOKEN } = c.env as {
+	const { MZK_PROXY_URL, MZK_PROXY_TOKEN, GTFS_MIRROR_TOKEN, GTFS_FEED_URL } = c.env as {
 		MZK_PROXY_URL?: string;
 		MZK_PROXY_TOKEN?: string;
 		GTFS_MIRROR_TOKEN?: string;
+		GTFS_FEED_URL?: string;
 	};
 	if (!GTFS_MIRROR_TOKEN || !sameToken(c.req.header("X-Mirror-Token"), GTFS_MIRROR_TOKEN)) {
 		return c.notFound();
 	}
-	const routes: [string, Record<string, string>][] = [[GTFS_SOURCE_URL, REQUEST_HEADERS]];
-	if (MZK_PROXY_URL) {
-		routes.push([
-			GTFS_SOURCE_URL.replace(/^https?:\/\/[^/]+/, MZK_PROXY_URL),
-			{ ...REQUEST_HEADERS, "X-Proxy-Token": MZK_PROXY_TOKEN ?? "" },
-		]);
+	const routes: [string, Record<string, string>][] = [];
+	for (const source of [GTFS_FEED_URL, GTFS_SOURCE_URL]) {
+		if (!source) continue;
+		routes.push([source, REQUEST_HEADERS]);
+		if (MZK_PROXY_URL) {
+			routes.push([
+				source.replace(/^https?:\/\/[^/]+/, MZK_PROXY_URL),
+				{ ...REQUEST_HEADERS, "X-Proxy-Token": MZK_PROXY_TOKEN ?? "" },
+			]);
+		}
 	}
 	for (const [url, headers] of routes) {
 		const res = await fetch(url, {
