@@ -5,8 +5,9 @@ import type { AppEnv } from "../../../lib/env";
 import { UpstreamError } from "../../../lib/errors";
 import { errorResponses, jsonResponse, query } from "../../../lib/openapi";
 import { z, zLocation } from "../../../lib/zod";
+import { inZielonaGora, type LocationIqPlace, toPlace } from "../geocode-place";
 
-/** Zielona Góra with its villages (lon, lat). Results outside are dropped by LocationIQ (`bounded=1`). */
+/** Zielona Góra with its villages (lon, lat). LocationIQ drops results outside (`bounded=1`); `inZielonaGora` drops other towns inside. */
 const VIEWBOX = "15.35,51.85,15.65,52.05";
 const TIMEOUT_MS = 5000;
 /** Stops come from MZK's own data; the rest is noise when looking for where to go. */
@@ -16,34 +17,12 @@ const zGeocodeResponse = z.object({
 	places: z.array(
 		z.object({
 			name: z.string().meta({ description: "Street with house number, or the place's name", example: "Wrocławska 12" }),
-			detail: z.string().meta({ description: "Where it is: street of a named place, district", example: "Stare Miasto" }),
+			detail: z.string().meta({ description: "Where it is: street of a named place, district. Empty when there is nothing useful to add", example: "Chynów" }),
 			kind: z.string().meta({ description: "OSM class/type, e.g. `highway/residential`, `amenity/hospital`", example: "building/residential" }),
 			location: zLocation,
 		}),
 	),
 });
-
-type LocationIqPlace = {
-	lat: string;
-	lon: string;
-	class: string;
-	type: string;
-	display_place: string;
-	address: { name?: string; house_number?: string; road?: string; neighbourhood?: string; suburb?: string; village?: string };
-};
-
-/** "Wrocławska 12" for an address; a named place keeps its name and gets the street as detail. */
-export function toPlace(p: LocationIqPlace) {
-	const { address: a } = p;
-	const street = [a.road, a.house_number].filter(Boolean).join(" ");
-	const isAddress = !a.name || a.name === a.road;
-	return {
-		name: isAddress ? street || p.display_place : a.name ?? p.display_place,
-		detail: [isAddress ? undefined : street, a.suburb ?? a.village ?? a.neighbourhood].filter(Boolean).join(", "),
-		kind: `${p.class}/${p.type}`,
-		location: { x: Number(p.lon), y: Number(p.lat) },
-	};
-}
 
 export const geocode = new Hono<AppEnv>().get(
 	"/",
@@ -72,8 +51,8 @@ export const geocode = new Hono<AppEnv>().get(
 		url.search = new URLSearchParams({
 			key: token,
 			q,
-			// A few extra, since some get filtered out below.
-			limit: String(limit + 4),
+			// LocationIQ's maximum: neighbouring towns in the viewbox often come first and get filtered out below.
+			limit: "20",
 			countrycodes: "pl",
 			viewbox: VIEWBOX,
 			bounded: "1",
@@ -93,6 +72,7 @@ export const geocode = new Hono<AppEnv>().get(
 		if (!res.ok) throw new UpstreamError(`LocationIQ answered ${res.status}`);
 		const seen = new Set<string>();
 		const places = ((await res.json()) as LocationIqPlace[])
+			.filter(inZielonaGora)
 			.map(toPlace)
 			.filter((p) => !SKIP.test(p.kind))
 			// One "Wrocławska 12a" even when OSM has the building and things inside it.
