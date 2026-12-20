@@ -78,6 +78,16 @@ export const query = <T extends z.ZodRawShape>(shape: T) =>
 		}
 	});
 
+/** Validates a JSON body. Responds 400 `INVALID_PARAMETER` naming the first invalid field. */
+export const jsonBody = <T extends z.ZodType>(schema: T) =>
+	validator("json", schema, (result, c) => {
+		if (!result.success) {
+			const issue = (result.error as readonly Issue[])[0];
+			const param = issue?.path?.length ? issueParam(issue) : "body";
+			return invalidParameter(c, param, `Invalid ${param}: ${issue?.message ?? "invalid value"}`);
+		}
+	});
+
 /** Optional `?date=YYYY-MM-DD`. Defaults to today in Poland (resolved by the route). */
 export const zDateParam = z
 	.string()

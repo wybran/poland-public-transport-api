@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Panel MZK</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
+<style>
+:root { color-scheme: light; --tint: #13874a; --soft: #e6f4ec; --ink: #17201b; --muted: #5d6862; --line: #dfe4e1; --bg: #f5f7f6; --bad: #b3261e; --ios: #2a78d6; --android: #13874a; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+header, main { max-width: 1080px; margin: 0 auto; padding: 24px 20px; }
+header { padding-bottom: 0; }
+h1 { font-size: 24px; margin: 0; } h2 { font-size: 19px; margin: 0; } h3 { font-size: 16px; margin: 0 0 8px; }
+section { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin-bottom: 20px; }
+.bar { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 16px; }
+button { font: inherit; font-weight: 600; min-height: 44px; padding: 8px 16px; border-radius: 10px; border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
+button.main { background: var(--tint); border-color: var(--tint); color: #fff; }
+button.danger { color: var(--bad); }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 3px solid #2a78d6; outline-offset: 2px; }
+input, textarea, select { font: inherit; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid #aab3ae; border-radius: 10px; background: #fff; color: inherit; }
+input[type=checkbox] { width: 20px; min-height: 20px; margin: 0; accent-color: var(--tint); }
+input[type=range] { padding: 0; accent-color: var(--tint); }
+.bar select { width: auto; }
+label { display: block; font-weight: 600; } label > :is(input, textarea, select) { margin-top: 4px; font-weight: 400; }
+label.check { display: flex; gap: 10px; align-items: center; min-height: 44px; }
+.hint { color: var(--muted); font-size: 14px; font-weight: 400; margin: 4px 0; }
+.error { color: var(--bad); font-weight: 600; } .error:empty { display: none; }
+.tiles { display: flex; gap: 32px; flex-wrap: wrap; margin-bottom: 16px; } .tiles b { display: block; font-size: 30px; line-height: 1.2; }
+.tiles span, .legend { color: var(--muted); font-size: 14px; }
+.legend { display: flex; gap: 16px; } .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
+#chart { position: relative; } #chart svg { display: block; width: 100%; height: 220px; } #chart text { font-size: 12px; fill: var(--muted); }
+#tip { position: absolute; top: 0; pointer-events: none; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 14px; box-shadow: 0 4px 14px #0002; white-space: nowrap; }
+.scroll { overflow-x: auto; } table { width: 100%; border-collapse: collapse; } th, td { text-align: left; padding: 10px 12px 10px 0; border-top: 1px solid var(--line); } th { color: var(--muted); font-size: 14px; border: 0; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+td img { width: 40px; height: 40px; display: block; }
+.tag { display: inline-block; font-size: 13px; font-weight: 600; padding: 2px 8px; border-radius: 6px; background: #edf0ee; white-space: nowrap; } .tag.on { background: var(--soft); color: #0c5a31; }
+dialog { width: min(760px, 100vw - 24px); max-height: calc(100dvh - 24px); border: 0; border-radius: 16px; padding: 24px; color: inherit; } dialog::backdrop { background: #0007; }
+form { display: grid; gap: 18px; } .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin: 0; min-width: 0; display: grid; gap: 12px; } legend { font-weight: 700; padding: 0 6px; }
+#map { height: 320px; border-radius: 10px; overflow: hidden; } .pin { width: 48px; height: 48px; cursor: grab; }
+#points { display: flex; flex-wrap: wrap; gap: 8px; } #points:empty { display: none; } #points button { font-size: 14px; }
+#library { display: flex; flex-wrap: wrap; gap: 8px; } #library button { padding: 4px; } #library img, #icon-preview { width: 56px; height: 56px; display: block; }
+#library button[aria-pressed=true] { border-color: var(--tint); box-shadow: 0 0 0 2px var(--tint); }
+#poster-preview { max-width: 100%; max-height: 320px; border-radius: 10px; }
+.actions { display: flex; gap: 12px; flex-wrap: wrap; } .actions .danger { margin-left: auto; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header><h1>Panel MZK</h1></header>
+<main>
+	<p class="error" id="page-error" role="alert"></p>
+	<section aria-labelledby="visits">
+		<div class="bar">
+			<h2 id="visits">Aktywne urządzenia</h2>
+			<select id="days" aria-label="Zakres"><option value="7">7 dni</option><option value="30" selected>30 dni</option><option value="90">90 dni</option></select>
+		</div>
+		<div class="tiles" id="tiles"></div>
+		<div class="legend"><span><i style="background:var(--ios)"></i>iOS</span><span><i style="background:var(--android)"></i>Android</span></div>
+		<div id="chart"></div>
+		<details><summary>Tabela dzienna</summary><div class="scroll" id="daily"></div></details>
+		<details open><summary>Wersje apki</summary><div class="scroll" id="versions"></div></details>
+	</section>
+	<section aria-labelledby="entries">
+		<div class="bar"><h2 id="entries">Wpisy</h2><button class="main" id="new">Nowy wpis</button></div>
+		<div class="scroll" id="list"></div>
+	</section>
+</main>
+
+<dialog id="editor" aria-labelledby="editor-title">
+<form id="form" novalidate>
+	<h2 id="editor-title"></h2>
+	<div class="two">
+		<label>Typ<select name="kind"><option value="event">Wydarzenie</option><option value="place">Miejsce</option><option value="ad">Reklama</option></select></label>
+		<label>Kategoria (opcjonalnie)<input name="category" maxlength="30" placeholder="np. Kwiatomat"></label>
+	</div>
+	<label>Nazwa<input name="title" maxlength="80"></label>
+	<label>Treść<textarea name="body" rows="6" maxlength="3000"></textarea></label>
+	<label class="check" id="sponsored"><input type="checkbox" name="sponsored">Płatna współpraca (oznacz jako „Reklama”)</label>
+	<fieldset id="event"><legend>Termin wydarzenia</legend><div class="two">
+		<label>Początek<input type="datetime-local" name="eventStart"></label>
+		<label>Koniec (opcjonalnie)<input type="datetime-local" name="eventEnd"></label>
+	</div></fieldset>
+	<fieldset><legend>Wyświetlanie</legend>
+		<div class="two"><label>Od<input type="date" name="visibleFrom"></label><label>Do (włącznie)<input type="date" name="visibleTo"></label></div>
+		<label class="check"><input type="checkbox" name="notice">Pokaż jako komunikat w apce</label>
+		<label class="check"><input type="checkbox" name="enabled">Włączony</label>
+	</fieldset>
+	<fieldset><legend>Punkty na mapie</legend>
+		<p class="hint">Kliknij mapę, aby dodać punkt. Punkt można przeciągnąć. Bez punktów wpis jest tylko komunikatem.</p>
+		<div id="map"></div>
+		<div class="bar" style="margin:0"><label class="check"><input type="checkbox" id="dark">Ciemna mapa</label></div>
+		<div id="points"></div>
+		<div class="two" style="align-items:end"><label>Współrzędne<input id="coords" inputmode="text" placeholder="51.9355, 15.5060"></label><button type="button" id="add-point">Dodaj punkt</button></div>
+	</fieldset>
+	<fieldset><legend>Ikonka</legend>
+		<div id="library"></div>
+		<label>Nowa ikonka (PNG lub JPG, najlepiej kwadrat)<input type="file" id="icon-file" accept="image/*"></label>
+		<div id="icon-new" hidden><img id="icon-preview" alt="Podgląd ikonki"><label>Powiększenie<input type="range" id="icon-zoom" min="0.5" max="2" step="0.05" value="1"></label></div>
+		<details><summary>Prompt do AI</summary>
+			<label>Co ma być na ikonce<input id="subject" placeholder="np. a modern flower vending machine"></label>
+			<p class="hint">Dla konkretnego budynku dołącz w AI jego zdjęcie. Logo firmy wgrywaj oryginalne.</p>
+			<button type="button" id="copy">Kopiuj prompt</button> <span class="hint" id="copied" role="status"></span>
+		</details>
+	</fieldset>
+	<fieldset><legend>Plakat (opcjonalnie)</legend>
+		<img id="poster-preview" alt="" hidden>
+		<label>Plik<input type="file" id="poster-file" accept="image/*"></label>
+		<label>Opis plakatu dla osób niewidomych<textarea name="posterAlt" rows="2" maxlength="500"></textarea></label>
+		<div><button type="button" id="poster-remove" hidden>Usuń plakat</button></div>
+	</fieldset>
+	<fieldset><legend>Przycisk (opcjonalnie)</legend><div class="two">
+		<label>Tekst<input name="actionLabel" maxlength="30" placeholder="np. Zobacz program"></label>
+		<label>Adres<input name="actionUrl" type="url" maxlength="500" placeholder="https://"></label>
+	</div></fieldset>
+	<div id="entry-stats" class="scroll"></div>
+	<p class="error" id="form-error" role="alert"></p>
+	<div class="actions"><button class="main" id="save">Zapisz</button><button type="button" id="cancel">Anuluj</button><button type="button" class="danger" id="delete">Usuń wpis</button></div>
+</form>
+</dialog>
+
+<script nonce="__NONCE__" src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.js" integrity="sha384-5+cfbwT0iiub6VsQAdn6yz16nr6sDiQoHx6tm4O8OVYXHYOxcffFmCJBL0dgdvGp" crossorigin="anonymous"></script>
+<script type="module" nonce="__NONCE__">
+const $ = (id) => document.getElementById(id);
+const form = $("form");
+const field = form.elements;
+const KINDS = { event: "Wydarzenie", place: "Miejsce", ad: "Reklama" };
+const FIELD_NAMES = {
+	title: "Nazwa", body: "Treść", category: "Kategoria", points: "Punkty na mapie (dodaj punkt albo włącz komunikat)",
+	icon: "Ikonka (punkt na mapie jej wymaga)", posterAlt: "Opis plakatu", actionUrl: "Przycisk (tekst i adres https://)",
+	actionLabel: "Tekst przycisku", visibleFrom: "Data od", visibleTo: "Data do", eventStart: "Początek wydarzenia",
+	eventEnd: "Koniec wydarzenia", image: "Obraz",
+};
+const number = new Intl.NumberFormat("pl");
+const shortDay = (day) => new Intl.DateTimeFormat("pl", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(day));
+const addDays = (day, n) => new Date(Date.parse(day) + n * 86400000).toISOString().slice(0, 10);
+const imageUrl = (key) => `/v1/zg/images/${key}`;
+
+/** Element with properties and children. Text always goes in as text, never as HTML. */
+function el(tag, props = {}, ...children) {
+	const node = Object.assign(document.createElement(tag), props);
+	node.append(...children);
+	return node;
+}
+function svg(tag, attributes, ...children) {
+	const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+	for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+	node.append(...children);
+	return node;
+}
+function table(heads, rows) {
+	const cell = (tag, value, i) => el(tag, { className: typeof value === "number" || (tag === "th" && heads[i].num) ? "num" : "" },
+		typeof value === "number" ? number.format(value) : value);
+	return el("table", {},
+		el("thead", {}, el("tr", {}, ...heads.map((head, i) => cell("th", head.name, i)))),
+		el("tbody", {}, ...rows.map((row) => el("tr", {}, ...row.map((value, i) => cell("td", value, i))))));
+}
+
+async function api(path, options = {}) {
+	const res = await fetch(`/admin/api/${path}`, options).catch(() => null);
+	if (!res) throw new Error("Brak połączenia z serwerem. Spróbuj ponownie.");
+	if (res.status === 204) return null;
+	const body = await res.json().catch(() => null);
+	if (res.ok && body) return body;
+	if (body?.param) throw new Error(`Popraw pole: ${FIELD_NAMES[body.param.split(".")[0]] ?? body.param}.`);
+	throw new Error(res.ok || res.status === 404 ? "Sesja wygasła albo wpis już nie istnieje. Odśwież stronę." : "Błąd serwera. Spróbuj ponownie.");
+}
+
+let places = [];
+let stats;
+
+async function load() {
+	try {
+		const [list, counters] = await Promise.all([api("places"), api(`stats?days=${$("days").value}`)]);
+		places = list.places;
+		stats = counters;
+		$("page-error").textContent = "";
+		renderVisits();
+		renderList();
+	} catch (error) {
+		$("page-error").textContent = error.message;
+	}
+}
+
+function renderVisits() {
+	const days = [];
+	for (let day = stats.from; day <= stats.today; day = addDays(day, 1)) days.push({ day, ios: 0, android: 0 });
+	const byDay = new Map(days.map((d) => [d.day, d]));
+	const versions = new Map();
+	for (const row of stats.opens) {
+		const day = byDay.get(row.day);
+		if (day) day[row.platform] += row.count;
+		// Versions in use now, not summed over days: one device would count many times
+		if (row.day !== stats.today) continue;
+		const key = `${row.platform} ${row.version}`;
+		versions.set(key, { ...row, count: (versions.get(key)?.count ?? 0) + row.count });
+	}
+	const total = (d) => d.ios + d.android;
+	const past = days.slice(0, -1);
+	const average = past.length ? Math.round(past.reduce((sum, d) => sum + total(d), 0) / past.length) : 0;
+	const tile = (value, name) => el("div", {}, el("b", {}, number.format(value)), el("span", {}, name));
+	$("tiles").replaceChildren(
+		tile(total(days.at(-1)), "dzisiaj do teraz"),
+		tile(total(days.at(-2)), "wczoraj"),
+		tile(average, `średnio dziennie, ostatnie ${past.length} pełnych dni`),
+	);
+	renderChart(days);
+	$("daily").replaceChildren(table(
+		[{ name: "Dzień" }, { name: "iOS", num: true }, { name: "Android", num: true }, { name: "Razem", num: true }],
+		days.toReversed().map((d) => [shortDay(d.day), d.ios, d.android, total(d)]),
+	));
+	$("versions").replaceChildren(versions.size
+		? table([{ name: "Platforma" }, { name: "Wersja" }, { name: "Dzisiaj", num: true }],
+			[...versions.values()].sort((a, b) => b.count - a.count).map((v) => [v.platform === "ios" ? "iOS" : "Android", v.version, v.count]))
+		: el("p", { className: "hint" }, "Dzisiaj jeszcze nikt się nie zgłosił."));
+}
+
+function renderChart(days) {
+	const width = $("chart").clientWidth || 600, height = 220, left = 44, bottom = 24, top = 12;
+	const max = Math.max(...days.map((d) => d.ios + d.android));
+	const step = [1, 2, 5].flatMap((n) => [0, 1, 2, 3, 4, 5, 6].map((e) => n * 10 ** e)).sort((a, b) => a - b).find((s) => s * 4 >= max);
+	const y = (value) => height - bottom - (value / (step * 4)) * (height - bottom - top);
+	const band = (width - left) / days.length, thick = Math.min(24, band * 0.7);
+	const root = svg("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": "Aktywne urządzenia dziennie. Te same liczby są w tabeli dziennej." });
+	for (let i = 0; i <= 4; i++) {
+		root.append(svg("line", { x1: left, x2: width, y1: y(step * i), y2: y(step * i), stroke: "var(--line)" }),
+			svg("text", { x: left - 8, y: y(step * i) + 4, "text-anchor": "end" }, number.format(step * i)));
+	}
+	const every = Math.ceil(days.length / Math.max(2, Math.floor((width - left) / 80)));
+	const tip = el("div", { id: "tip", hidden: true });
+	days.forEach((d, i) => {
+		const x = left + band * i + (band - thick) / 2;
+		// Stacked bottom up; only the top end is rounded, 2px of background between the two
+		const parts = [["var(--android)", 0, d.android], ["var(--ios)", d.android, d.android + d.ios]].filter(([, a, b]) => b > a);
+		parts.forEach(([fill, from, to], n) => {
+			const last = n === parts.length - 1;
+			const y1 = y(to), y0 = y(from) - (n ? 2 : 0), r = last ? Math.min(4, thick / 2, Math.max(0, y0 - y1)) : 0;
+			if (y0 > y1) root.append(svg("path", { fill, d: `M${x} ${y0}V${y1 + r}Q${x} ${y1} ${x + r} ${y1}H${x + thick - r}Q${x + thick} ${y1} ${x + thick} ${y1 + r}V${y0}Z` }));
+		});
+		if ((days.length - 1 - i) % every === 0) root.append(svg("text", { x: x + thick / 2, y: height - 6, "text-anchor": i === days.length - 1 ? "end" : "middle" }, shortDay(d.day)));
+		const hit = svg("rect", { x: left + band * i, y: 0, width: band, height: height - bottom, fill: "transparent" });
+		hit.addEventListener("pointerenter", () => {
+			tip.replaceChildren(el("b", {}, shortDay(d.day)), el("div", {}, `iOS: ${number.format(d.ios)}`), el("div", {}, `Android: ${number.format(d.android)}`), el("div", {}, `Razem: ${number.format(d.ios + d.android)}`));
+			tip.hidden = false;
+			tip.style.left = `${Math.max(0, Math.min(width - tip.offsetWidth, x + thick / 2 - tip.offsetWidth / 2))}px`;
+		});
+		root.append(hit);
+	});
+	root.addEventListener("pointerleave", () => { tip.hidden = true; });
+	$("chart").replaceChildren(root, tip);
+}
+
+function state(place) {
+	if (!place.enabled) return ["Wyłączony", false];
+	if (stats.today < place.visibleFrom) return ["Zaplanowany", false];
+	if (stats.today > place.visibleTo) return ["Zakończony", false];
+	return ["Widoczny", true];
+}
+
+function renderList() {
+	if (places.length === 0) return $("list").replaceChildren(el("p", { className: "hint" }, "Nie ma jeszcze żadnych wpisów."));
+	const rows = places.map((place) => {
+		const mine = stats.places.filter((row) => row.placeId === place.id);
+		const sum = (key) => mine.reduce((total, row) => total + row[key], 0);
+		const [name, on] = state(place);
+		const edit = el("button", { type: "button", onclick: () => openEditor(place) }, "Edytuj");
+		edit.setAttribute("aria-label", `Edytuj: ${place.title}`);
+		return [
+			place.icon ? el("img", { src: imageUrl(place.icon), alt: "" }) : "",
+			el("div", {}, el("b", {}, place.title), el("div", { className: "hint" }, `${KINDS[place.kind]}, ${shortDay(place.visibleFrom)} do ${shortDay(place.visibleTo)}`)),
+			el("span", { className: on ? "tag on" : "tag" }, name), sum("views"), sum("clicks"), edit,
+		];
+	});
+	$("list").replaceChildren(table([{ name: "" }, { name: "Nazwa" }, { name: "Stan" }, { name: "Wyświetlenia", num: true }, { name: "Kliknięcia", num: true }, { name: "" }], rows));
+}
+
+// Editor: everything that isn't a plain form field
+let editing = null; // id, or null for a new entry
+let points = [];
+let icon = null; // key, or { blob, url } not uploaded yet
+let poster = null;
+let iconSource = null;
+let map;
+let markers = [];
+const srcOf = (image) => (typeof image === "string" ? imageUrl(image) : image?.url);
+
+function openEditor(place) {
+	editing = place?.id ?? null;
+	const today = stats?.today ?? new Date().toISOString().slice(0, 10);
+	const values = place ?? { kind: "event", visibleFrom: today, visibleTo: addDays(today, 7), enabled: false };
+	form.reset();
+	for (const input of field) {
+		if (!input.name) continue;
+		if (input.type === "checkbox") input.checked = Boolean(values[input.name]);
+		else input.value = values[input.name] ?? "";
+	}
+	points = (place?.points ?? []).map((p) => ({ ...p }));
+	icon = place?.icon ?? null;
+	poster = place?.poster ?? null;
+	iconSource = null;
+	$("icon-new").hidden = true;
+	$("copied").textContent = "";
+	$("form-error").textContent = "";
+	$("delete").hidden = !place;
+	$("editor-title").textContent = place ? "Edytuj wpis" : "Nowy wpis";
+	const days = place ? stats.places.filter((row) => row.placeId === place.id) : [];
+	$("entry-stats").replaceChildren(...(days.length ? [el("h3", {}, "Statystyki dzienne"),
+		table([{ name: "Dzień" }, { name: "Wyświetlenia", num: true }, { name: "Kliknięcia", num: true }], days.map((row) => [shortDay(row.day), row.views, row.clicks]))] : []));
+	$("editor").showModal();
+	syncKind();
+	renderPoster();
+	renderLibrary();
+	startMap();
+	renderPoints();
+	if (points.length) map?.jumpTo({ center: [points[0].x, points[0].y] });
+}
+
+function syncKind() {
+	$("event").hidden = field.kind.value !== "event";
+	$("sponsored").hidden = field.kind.value === "ad";
+}
+
+function startMap() {
+	if (map || !window.maplibregl) return map?.resize();
+	const style = () => `https://tiles.openfreemap.org/styles/${$("dark").checked ? "dark" : "positron"}`;
+	map = new maplibregl.Map({ container: "map", style: style(), center: [15.506, 51.9355], zoom: 13 });
+	map.addControl(new maplibregl.NavigationControl({ showCompass: false }));
+	map.on("click", (e) => addPoint(e.lngLat.lng, e.lngLat.lat));
+	$("dark").addEventListener("change", () => map.setStyle(style()));
+}
+
+function addPoint(x, y) {
+	points.push({ x: Number(x.toFixed(6)), y: Number(y.toFixed(6)) });
+	renderPoints();
+}
+
+function renderPoints() {
+	markers.forEach((marker) => marker.remove());
+	markers = map ? points.map((point) => {
+		const src = srcOf(icon);
+		const marker = new maplibregl.Marker({ draggable: true, ...(src && { element: el("img", { src, alt: "", className: "pin" }) }) })
+			.setLngLat([point.x, point.y]).addTo(map);
+		marker.on("dragend", () => {
+			const { lng, lat } = marker.getLngLat();
+			Object.assign(point, { x: Number(lng.toFixed(6)), y: Number(lat.toFixed(6)) });
+			renderPoints();
+		});
+		// A click on a marker must not add another point under it
+		marker.getElement().addEventListener("click", (e) => e.stopPropagation());
+		return marker;
+	}) : [];
+	$("points").replaceChildren(...points.map((point, i) => {
+		const text = `${point.y.toFixed(5)}, ${point.x.toFixed(5)}`;
+		const button = el("button", { type: "button", onclick: () => { points.splice(i, 1); renderPoints(); } }, `${text} ✕`);
+		button.setAttribute("aria-label", `Usuń punkt ${text}`);
+		return button;
+	}));
+}
+
+let icons = [];
+async function renderLibrary() {
+	const draw = () => $("library").replaceChildren(...icons.map((key, i) => {
+		const button = el("button", { type: "button", onclick: () => { icon = key; iconSource = null; $("icon-new").hidden = true; $("icon-file").value = ""; draw(); renderPoints(); } }, el("img", { src: imageUrl(key), alt: "" }));
+		button.setAttribute("aria-label", `Ikonka ${i + 1} z biblioteki`);
+		button.setAttribute("aria-pressed", String(icon === key));
+		return button;
+	}));
+	draw();
+	// KV lists a new key with a delay, so keep the ones we already know
+	const listed = await api("icons").catch(() => ({ icons: [] }));
+	icons = [...new Set([...icons, ...listed.icons, ...places.map((p) => p.icon).filter(Boolean)])];
+	draw();
+}
+
+const toBlob = (canvas, type, quality) => new Promise((resolve, reject) =>
+	canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Nie udało się przetworzyć obrazu."))), type, quality));
+
+/** Any picture → 192×192 PNG: the whole picture in a white circle with a thin ring, so every icon matches. */
+async function drawIcon() {
+	const size = 192, canvas = el("canvas", { width: size, height: size }), ctx = canvas.getContext("2d");
+	const source = iconSource;
+	const scale = (size / Math.max(source.width, source.height)) * Number($("icon-zoom").value);
+	const w = source.width * scale, h = source.height * scale;
+	ctx.beginPath();
+	ctx.arc(size / 2, size / 2, size / 2 - 2, 0, Math.PI * 2);
+	ctx.save();
+	ctx.clip();
+	ctx.fillStyle = "#fff";
+	ctx.fillRect(0, 0, size, size);
+	ctx.imageSmoothingQuality = "high";
+	ctx.drawImage(source, (size - w) / 2, (size - h) / 2, w, h);
+	ctx.restore();
+	ctx.lineWidth = 4;
+	ctx.strokeStyle = "#c9d1cc";
+	ctx.stroke();
+	const blob = await toBlob(canvas, "image/png");
+	if (source !== iconSource) return; // another picture was picked meanwhile
+	if (icon?.url) URL.revokeObjectURL(icon.url);
+	icon = { blob, url: URL.createObjectURL(blob) };
+	$("icon-preview").src = icon.url;
+	$("icon-new").hidden = false;
+	$("library").querySelectorAll("[aria-pressed=true]").forEach((b) => b.setAttribute("aria-pressed", "false"));
+	renderPoints();
+}
+
+function renderPoster() {
+	$("poster-preview").hidden = $("poster-remove").hidden = !poster;
+	if (poster) $("poster-preview").src = srcOf(poster);
+}
+
+const readImage = (file) => createImageBitmap(file).catch(() => { throw new Error("Nie udało się otworzyć obrazu. Użyj PNG lub JPG."); });
+let working = 0;
+/** Runs a form action. No saving while a picture is still being processed: it would be left out. */
+const showError = (work) => async (event) => {
+	$("form-error").textContent = "";
+	$("save").disabled = ++working > 0;
+	try { await work(event); } catch (error) { $("form-error").textContent = error.message; } finally { $("save").disabled = --working > 0; }
+};
+
+$("icon-file").addEventListener("change", showError(async (e) => {
+	if (!e.target.files[0]) return;
+	iconSource = await readImage(e.target.files[0]);
+	$("icon-zoom").value = 1;
+	await drawIcon();
+}));
+$("icon-zoom").addEventListener("input", showError(drawIcon));
+$("poster-file").addEventListener("change", showError(async (e) => {
+	if (!e.target.files[0]) return;
+	const image = await readImage(e.target.files[0]);
+	const scale = Math.min(1, 1200 / image.width, 2400 / image.height);
+	const canvas = el("canvas", { width: Math.round(image.width * scale), height: Math.round(image.height * scale) });
+	const ctx = canvas.getContext("2d");
+	ctx.fillStyle = "#fff"; // JPEG has no transparency
+	ctx.fillRect(0, 0, canvas.width, canvas.height);
+	ctx.imageSmoothingQuality = "high";
+	ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+	const blob = await toBlob(canvas, "image/jpeg", 0.85);
+	poster = { blob, url: URL.createObjectURL(blob) };
+	renderPoster();
+}));
+$("poster-remove").addEventListener("click", () => { poster = null; $("poster-file").value = ""; field.posterAlt.value = ""; renderPoster(); });
+$("add-point").addEventListener("click", showError(() => {
+	const [lat, lon, ...rest] = $("coords").value.split(/[\s,;]+/).filter(Boolean).map(Number);
+	if (rest.length || !(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) throw new Error("Wpisz współrzędne jak w Mapach Google, np. 51.9355, 15.5060.");
+	addPoint(lon, lat);
+	map?.jumpTo({ center: [lon, lat] });
+	$("coords").value = "";
+}));
+$("copy").addEventListener("click", async () => {
+	const subject = $("subject").value.trim() || "[OBJECT]";
+	const prompt = `Simple flat map icon of ${subject}.
+Single centered object, front view, fills about 70% of the frame.
+Bold simplified shapes, no thin lines, readable at 40 px.
+Colors: green #13874A, light green #E6F4EC, neutral grays.
+Plain white background. No text, no shadow, no border, no gradient.
+Square 1:1, 1024x1024.`;
+	$("copied").textContent = await navigator.clipboard.writeText(prompt).then(() => "Skopiowano", () => "Przeglądarka nie pozwoliła skopiować");
+});
+
+/** Uploads a picture picked just now; an already stored one stays as it is. */
+async function upload(image) {
+	if (!image?.blob) return image;
+	return (await api("images", { method: "POST", headers: { "Content-Type": image.blob.type }, body: image.blob })).key;
+}
+
+form.addEventListener("submit", showError(async (event) => {
+	event.preventDefault();
+	icon = await upload(icon);
+	poster = await upload(poster);
+	const text = (name) => field[name].value.trim() || null;
+	const isEvent = field.kind.value === "event";
+	const place = {
+		kind: field.kind.value, sponsored: field.kind.value === "ad" || field.sponsored.checked, enabled: field.enabled.checked,
+		title: field.title.value, category: text("category"), body: field.body.value, notice: field.notice.checked,
+		points, icon, poster, posterAlt: poster ? text("posterAlt") : null, actionLabel: text("actionLabel"), actionUrl: text("actionUrl"),
+		visibleFrom: field.visibleFrom.value, visibleTo: field.visibleTo.value,
+		eventStart: isEvent ? text("eventStart") : null, eventEnd: isEvent ? text("eventEnd") : null,
+	};
+	await api(editing ? `places/${editing}` : "places", {
+		method: editing ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(place),
+	});
+	if (icon && !icons.includes(icon)) icons.unshift(icon);
+	$("editor").close();
+	await load();
+}));
+$("delete").addEventListener("click", showError(async () => {
+	if (!confirm(`Usunąć „${field.title.value}” razem ze statystykami? Tego nie da się cofnąć.`)) return;
+	await api(`places/${editing}`, { method: "DELETE" });
+	$("editor").close();
+	await load();
+}));
+field.kind.addEventListener("change", syncKind);
+$("cancel").addEventListener("click", () => $("editor").close());
+$("new").addEventListener("click", () => openEditor());
+$("days").addEventListener("change", load);
+window.addEventListener("resize", () => stats && renderVisits());
+load();
+</script>
+</body>
+</html>

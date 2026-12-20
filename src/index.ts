@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { admin } from "./admin";
 import { registerDocs } from "./lib/docs";
 import type { AppEnv } from "./lib/env";
 import { errorHandler, errorResponse } from "./lib/errors";
@@ -87,6 +88,11 @@ app.get("/internal/gtfs.zip", async (c) => {
 	}
 	return errorResponse(c, 502, { error: "MZK GTFS feed unreachable", code: "UPSTREAM_ERROR" });
 });
+
+app.route("/admin", admin);
+app.get("/", (c, next) =>
+	new URL(c.req.url).hostname.startsWith("admin.") ? c.redirect("/admin") : next(),
+);
 
 registerDocs(app);
 

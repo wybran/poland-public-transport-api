@@ -1,5 +1,6 @@
 import type { Context, ErrorHandler } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
+import { HTTPException } from "hono/http-exception";
 
 /**
  * Stable, machine-readable error codes. Apps should switch on `code` (and
@@ -84,6 +85,14 @@ export const errorHandler: ErrorHandler = (err, c) => {
 	if (err instanceof UpstreamError) {
 		console.error(err.message, err.cause);
 		return errorResponse(c, 502, { error: err.message, code: err.code });
+	}
+	// Hono's own: malformed JSON (400), body too large (413)
+	if (err instanceof HTTPException && err.status < 500) {
+		return errorResponse(c, err.status as ContentfulStatusCode, {
+			error: err.message || "Invalid request body",
+			code: "INVALID_PARAMETER",
+			param: "body",
+		});
 	}
 	console.error(err);
 	return errorResponse(c, 500, {

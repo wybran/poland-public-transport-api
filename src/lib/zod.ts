@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ERROR_CODES } from "./errors";
+import { ERROR_CODES } from "./errors.ts";
 
 // OpenAPI descriptions/examples are attached with zod 4's `.meta({...})`;
 // hono-openapi turns schemas into JSON Schema with `z.toJSONSchema`.

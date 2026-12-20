@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy --minify",
+    "db:local": "wrangler d1 migrations apply DB --local",
     "cf-typegen": "wrangler types",
     "gtfs": "node scripts/gtfs/build.ts",
     "test": "node --test 'src/**/*.test.ts'",

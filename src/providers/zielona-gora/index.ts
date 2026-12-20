@@ -5,6 +5,7 @@ import { departures } from "./routes/departures";
 import { fares } from "./routes/fares";
 import { geocode } from "./routes/geocode";
 import { news } from "./routes/news";
+import { images, places, stats } from "./routes/places";
 import { planner } from "./routes/planner";
 import { status } from "./routes/status";
 import { stops } from "./routes/stops";
@@ -27,4 +28,7 @@ export const zielonaGora = new Hono<AppEnv>()
 	.route("/fares", fares)
 	.route("/status", status)
 	.route("/geocode", geocode)
+	.route("/places", places)
+	.route("/images", images)
+	.route("/stats", stats)
 	.route("/", timetable);

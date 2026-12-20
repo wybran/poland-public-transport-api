@@ -65,6 +65,9 @@ All routes are versioned under `/v1`. Within a version fields and error codes ar
 | `GET /v1/zg/alerts/:alertId` | Full text of a dispatcher message | 1 min |
 | `GET /v1/zg/news` | 16 newest posts from www.mzk.zgora.pl/aktualnosci: `id`, `slug`, title, date, `imageUrl` (link to MZK's site, or null), `sourceUrl` (the original post) | 15 min |
 | `GET /v1/zg/news/:slug` | One post with its text as `markdown` (links and images point to MZK's site) plus `sourceUrl` | 15 min |
+| `GET /v1/zg/places` | Events, places and ads to show in the app today (managed in the panel): text, map points, icon, poster, button. `sponsored` ones must be labelled as ads | 1 min |
+| `GET /v1/zg/images/:key` | Icon (PNG) or poster (JPEG) of a place; never changes | 1 year |
+| `POST /v1/zg/stats` | Anonymous daily counters: active devices (`open`, once a day per device), views and button taps of places. Needs `X-App-Name`, `X-App-Version` and `X-App-Platform` (`ios` / `android`) | - |
 | `GET /v1/zg/stops/:stopId/departures?line=&courseId=` | Real-time departures from a stop. `courseId=2421` returns just that course (a few hundred bytes — for live activities / ongoing notifications); empty list = already left | 10 s |
 | `GET /v1/zg/departures/nearby?near=lat,lon` | Real-time departures from the nearest stops in one call. Optional `radius` (m, default 500), `stops` (max 8, default 4), `perStop` (default 6), `line` | 10 s |
 | `GET /v1/zg/fares` | Ticket prices in grosze (copied from [mzk.zgora.pl/cennik](https://www.mzk.zgora.pl/cennik) — MZK has no fares API). Planner connections include `ticketTimeSeconds` to compare with `validityMinutes` | 1 h |
@@ -96,7 +99,7 @@ Requests to MZK time out after 4 s and are retried once — MZK sometimes hangs 
 
 **Push notifications** — a cron (every 5 min) checks `/alerts` and sends each new MZK announcement to the FCM topic `alerts` (Polish, like MZK's text) with `data.path = /alert/<key>` (`key` of the announcement in `/alerts`, a hash of its text). No device tokens are stored: apps subscribe to the topic themselves. Setup: `wrangler secret put FIREBASE_SERVICE_ACCOUNT` (the Firebase service account JSON key); the `ALERTS_STATE` KV namespace is created on first deploy. The first run only remembers the current announcements; locally: `wrangler dev --test-scheduled`, then `curl "localhost:8787/__scheduled"`. A second, hourly cron does the same for new posts on www.mzk.zgora.pl/aktualnosci: FCM topic `mzk-news` (env `NEWS_TOPIC`; the app's own `news-<lang>` topics are its marketing news), title "Aktualności MZK", body = post title, `data.path = /news/<slug>` and `data.sourceUrl`; locally: `curl "localhost:8787/__scheduled?cron=0+*+*+*+*"`. Kill switch: set `NEWS_SCRAPER` to `"off"` in `wrangler.jsonc` `vars` and deploy — MZK's website is no longer fetched, the cron skips, `/news` returns an empty list and `/news/:slug` a 404.
 
-Apps may send `X-App-Name` / `X-App-Version` headers; they're recorded in traces to tell app versions apart. No user or device identifiers are collected.
+Apps may send `X-App-Name` / `X-App-Version` headers; they're recorded in traces to tell app versions apart. `/v1/zg/stats` adds them, with the platform, to daily totals. No user or device identifiers are collected.
 
 Errors are returned as `{ "error": "...", "code": "...", "param": "..." }`. **Switch on `code`** (stable, never renamed) and show your own message; `error` is an English hint for developers.
 
@@ -133,9 +136,20 @@ pnpm typecheck
 
 The timetable is stored as small JSON files in `public/gtfs/` and shipped with the Worker as [Static Assets](https://developers.cloudflare.com/workers/static-assets/) (not publicly served — the Worker reads them through the `ASSETS` binding). `public/gtfs/` is git-ignored; it's built in CI.
 
+### Panel
+`/admin` manages events, places and ads and shows the statistics. Locally: `pnpm db:local` once, `ADMIN_NO_LOGIN=1` in `.dev.vars`, then http://localhost:8787/admin.
+
+In production it is closed (404) until Cloudflare Access is set up. Once, before the first deploy:
+1. `pnpm wrangler d1 create mzk-panel --location weur`, then add the printed `database_id` to `d1_databases` in `wrangler.jsonc`. The `IMAGES_KV` namespace is created on deploy.
+2. Give the `CF_API_TOKEN` used by GitHub Actions the *D1 Edit* permission: CI applies `migrations/` before each deploy.
+3. Cloudflare dashboard → Zero Trust → Access → Applications: a self-hosted application for `admin.mzk.wybran.dev` with one *Allow* policy for your e-mail.
+4. In `wrangler.jsonc` `vars` set `ACCESS_TEAM_DOMAIN` (`https://<team>.cloudflareaccess.com`) and `ACCESS_AUD` (the application's AUD tag).
+
+`/v1/zg/stats` is keyless, so it relies on the WAF rate limiting rule for `/zg/` (50 requests / 10 s per IP); its numbers are an overview, not a basis for billing.
+
 ### Deployment
 `.github/workflows/deploy_to_cloudflare_workers.yml` deploys on every push to `main` and checks MZK's feed twice a day, redeploying only when a new GTFS version is published. Set these repository secrets:
-- `CF_API_TOKEN` — Cloudflare API token with *Edit Cloudflare Workers* permission
+- `CF_API_TOKEN` — Cloudflare API token with *Edit Cloudflare Workers* permission, plus *D1 Edit*
 - `CF_ACCOUNT_ID` — your Cloudflare account id
 
 ## 🌌 Used by
