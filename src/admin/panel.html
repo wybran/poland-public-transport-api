@@ -87,10 +87,10 @@ fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 16px; ma
 	</div></fieldset>
 	<fieldset><legend>Wyświetlanie</legend>
 		<div class="two"><label>Od<input type="date" name="visibleFrom"></label><label>Do (włącznie)<input type="date" name="visibleTo"></label></div>
-		<label class="check"><input type="checkbox" name="notice">Pokaż jako komunikat w apce</label>
+		<label class="check"><input type="checkbox" name="notice">Pokaż jako komunikat w apce (nie wymaga punktu na mapie)</label>
 		<label class="check"><input type="checkbox" name="enabled">Włączony</label>
 	</fieldset>
-	<fieldset><legend>Punkty na mapie</legend>
+	<fieldset><legend>Punkty na mapie (opcjonalnie)</legend>
 		<p class="hint">Kliknij mapę, aby dodać punkt. Punkt można przeciągnąć. Bez punktów wpis jest tylko komunikatem.</p>
 		<div id="map"></div>
 		<div class="bar" style="margin:0"><label class="check"><input type="checkbox" id="dark">Ciemna mapa</label></div>
@@ -505,6 +505,10 @@ async function upload(image) {
 
 form.addEventListener("submit", showError(async (event) => {
 	event.preventDefault();
+	if (!points.length && !field.notice.checked) {
+		if (!confirm("Ten wpis nie ma punktu na mapie, więc pokaże się jako komunikat nad wyszukiwarką. Zapisać go tak?")) return;
+		field.notice.checked = true;
+	}
 	icon = await upload(icon);
 	poster = await upload(poster);
 	const text = (name) => field[name].value.trim() || null;
