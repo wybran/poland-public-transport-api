@@ -103,8 +103,9 @@ fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 16px; ma
 		<label>Nowa ikonka (PNG lub JPG, najlepiej kwadrat)<input type="file" id="icon-file" accept="image/*"></label>
 		<div id="icon-new" hidden><img id="icon-preview" alt="Podgląd ikonki"><label>Powiększenie<input type="range" id="icon-zoom" min="0.5" max="2" step="0.05" value="1"></label></div>
 		<details><summary>Prompt do AI</summary>
-			<label>Co ma być na ikonce<input id="subject" placeholder="np. a modern flower vending machine"></label>
-			<p class="hint">Dla konkretnego budynku dołącz w AI jego zdjęcie. Logo firmy wgrywaj oryginalne.</p>
+			<label>Co ma być na ikonce<input id="subject" placeholder="np. bochenek chleba, automat z kwiatami"></label>
+			<label class="check"><input type="checkbox" id="subject-building"> To konkretny budynek, dołączę w AI jego zdjęcie</label>
+			<p class="hint">Bez zdjęcia AI zgaduje, jak budynek wygląda. Logo firmy wgrywaj oryginalne.</p>
 			<button type="button" id="copy">Kopiuj prompt</button> <span class="hint" id="copied" role="status"></span>
 		</details>
 	</fieldset>
@@ -467,12 +468,32 @@ $("add-point").addEventListener("click", showError(() => {
 }));
 $("copy").addEventListener("click", async () => {
 	const subject = $("subject").value.trim() || "[OBJECT]";
-	const prompt = `Simple flat map icon of ${subject}.
-Single centered object, front view, fills about 70% of the frame.
-Bold simplified shapes, no thin lines, readable at 40 px.
-Colors: green #13874A, light green #E6F4EC, neutral grays.
-Plain white background. No text, no shadow, no border, no gradient.
-Square 1:1, 1024x1024.`;
+	// The panel puts the picture in a white circle and the map draws it 30 to 45 pt wide: few shapes, nothing in the corners.
+	// But not too few: with 5 at most and no windows, a tower came out as a chess pawn.
+	const building = $("subject-building").checked;
+	const prompt = `A simple flat vector icon of ${building ? `the building in the attached photo: ${subject}` : subject}.
+
+It is shown small on a phone map, about 40 pixels wide. People must recognize it at a glance.
+
+Shapes:
+${building ? `- Follow the photo: the real outline and proportions, how wide each part is compared to the others, the shape of the roof or dome.
+- Keep the 3 or 4 features people know this building by, such as a dome, a balcony, arches or a wide base, and draw them slightly larger than in reality.
+- It must clearly read as a building: include a door and a few large windows, each a single simple shape. Merge many small windows into fewer big ones.
+- About 8 to 12 shapes in total. Leave out bricks, railings, ornaments, signs, trees and everything around the building.` : `- One object, about 5 to 8 shapes in total.
+- Keep the details that make it unmistakable and leave out the rest: no tiny parts, patterns or long rows of repeated elements.
+- A shop or a machine: a simplified front with one big symbol of what it sells.`}
+- Clean, even outlines with slightly rounded corners, about 2.5% of the image width.
+
+Composition:
+- Front view, centered. The picture will be cropped to a circle that touches the image edges. Make the object as large as possible with all its corners still inside that circle. Do not draw the circle.
+
+Colors, flat fills only:
+- Main areas: green #13874A. Outlines: dark green #0B5D33. Light areas: #E6F4EC and white.
+- Mix green and light areas so the parts stand apart from each other, with enough green to stand out on white.
+
+Background: plain solid white #FFFFFF.
+No text, letters, logos, people, shadows, gradients, textures, 3D, frame or scenery.
+Square 1:1 image.`;
 	$("copied").textContent = await navigator.clipboard.writeText(prompt).then(() => "Skopiowano", () => "Przeglądarka nie pozwoliła skopiować");
 });
 
