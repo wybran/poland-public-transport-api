@@ -140,7 +140,7 @@ The timetable is stored as small JSON files in `public/gtfs/` and shipped with t
 ### Panel
 `/admin` manages events, places and ads and shows the statistics. Locally: `pnpm db:local` once, `ADMIN_NO_LOGIN=1` in `.dev.vars`, then http://localhost:8787/admin.
 
-Each entry has a link, `https://mzk.wybran.dev/wpis/<key>`: the app opens it, the website shows a preview to everyone else, also while the entry is switched off. The panel can also send a notification about a visible entry to the app's `news-<lang>` topics, with `data.place = <key>`; it needs the `FIREBASE_SERVICE_ACCOUNT` secret. A local panel (`ADMIN_NO_LOGIN=1`) only reaches development builds (`dev-news-<lang>`).
+Each entry has a link, `https://mzk.wybran.dev/wpis/<key>`: the app opens it, the website has its page for everyone else, also while the entry is switched off (then hidden from search engines). The panel can also send a notification about a visible entry to the app's `news-<lang>` topics, with `data.place = <key>`; it needs the `FIREBASE_SERVICE_ACCOUNT` secret. A local panel (`ADMIN_NO_LOGIN=1`) only reaches development builds (`dev-news-<lang>`).
 
 In production it is closed (404) until Cloudflare Access is set up. Once, before the first deploy:
 1. `pnpm wrangler d1 create mzk-panel --location weur`, then add the printed `database_id` to `d1_databases` in `wrangler.jsonc`. The `IMAGES_KV` namespace is created on deploy.

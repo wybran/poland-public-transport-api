@@ -1,5 +1,5 @@
 import { todayInPoland } from "./gtfs/store";
-import type { PlaceInput, zPlace, zSharedPlace, zStatsInput } from "./schema/places";
+import type { PlaceInput, zPlace, zPlacesResponse, zSharedPlace, zStatsInput } from "./schema/places";
 import type { z } from "../../lib/zod";
 
 type Row = {
@@ -88,12 +88,12 @@ export const isActive = (p: SavedPlace) =>
 	p.enabled && p.visibleFrom <= todayInPoland() && todayInPoland() <= p.visibleTo;
 
 /** Places the app shows today. */
-export async function activePlaces(db: D1Database): Promise<z.infer<typeof zPlace>[]> {
+export async function activePlaces(db: D1Database): Promise<z.infer<typeof zPlacesResponse>["places"]> {
 	const { results } = await db
 		.prepare("SELECT * FROM places WHERE enabled = 1 AND ?1 BETWEEN visible_from AND visible_to ORDER BY id")
 		.bind(todayInPoland())
 		.all<Row>();
-	return results.map(toSaved).map(toPublic);
+	return results.map(toSaved).map((p) => ({ ...toPublic(p), shareKey: p.shareKey }));
 }
 
 /** The place behind a link, published or not. */

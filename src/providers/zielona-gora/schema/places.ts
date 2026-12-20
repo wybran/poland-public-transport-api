@@ -72,7 +72,11 @@ export const zPlace = z.object({
 	eventEnd: z.string().nullable(),
 });
 
-export const zPlacesResponse = z.object({ places: z.array(zPlace) });
+export const zPlacesResponse = z.object({
+	places: z.array(
+		zPlace.extend({ shareKey: z.string().meta({ description: "Its page: https://mzk.wybran.dev/wpis/<shareKey>" }) }),
+	),
+});
 
 export const zSharedPlace = zPlace.extend({
 	active: z.boolean().meta({ description: "`false` = a preview: switched off, not started yet or over" }),
