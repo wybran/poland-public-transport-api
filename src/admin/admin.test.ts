@@ -3,6 +3,7 @@ import type { webcrypto } from "node:crypto";
 import { test } from "node:test";
 import { sign } from "hono/jwt";
 import { verifyAccessToken } from "./access-token.ts";
+import { deleteUnusedPosters } from "./clean-images.ts";
 import { imageKey } from "./image-key.ts";
 
 const TEAM = "https://team.cloudflareaccess.com";
@@ -39,4 +40,16 @@ test("uploaded images: format checked by content, same bytes = same key", async 
 	assert.equal(await imageKey(png, "image/png"), key);
 	assert.equal(await imageKey(png, "image/jpeg"), null);
 	assert.equal(await imageKey(new TextEncoder().encode("<svg onload=x>"), "image/png"), null);
+});
+
+test("only posters no place shows are deleted", async () => {
+	const deleted: string[] = [];
+	const images = {
+		list: async ({ prefix }: { prefix: string }) => ({
+			keys: ["icon-unused", "poster-shown", "poster-old"].filter((k) => k.startsWith(prefix)).map((name) => ({ name })),
+		}),
+		delete: async (key: string) => void deleted.push(key),
+	};
+	await deleteUnusedPosters(images, async (key) => key === "poster-shown");
+	assert.deepEqual(deleted, ["poster-old"]);
 });

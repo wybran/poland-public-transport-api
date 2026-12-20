@@ -105,7 +105,7 @@ export async function updatePlace(db: D1Database, id: number, place: PlaceInput)
 	return meta.changes > 0;
 }
 
-/** Deletes a place with its statistics. Its images stay: other places may use them. */
+/** Deletes a place with its statistics. Its poster is deleted by src/admin/clean-images.ts. */
 export async function deletePlace(db: D1Database, id: number) {
 	const [place] = await db.batch([
 		db.prepare("DELETE FROM places WHERE id = ?").bind(id),
@@ -161,3 +161,7 @@ export async function readStats(db: D1Database, days: number) {
 	]);
 	return { from, today, opens: opens?.results ?? [], places: places?.results ?? [] };
 }
+
+/** Is this image the icon or poster of any saved place? */
+export const imageInUse = async (db: D1Database, key: string) =>
+	(await db.prepare("SELECT 1 FROM places WHERE icon = ?1 OR poster = ?1 LIMIT 1").bind(key).first()) !== null;

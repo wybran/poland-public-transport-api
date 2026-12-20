@@ -99,6 +99,7 @@ fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 16px; ma
 	</fieldset>
 	<fieldset><legend>Ikonka</legend>
 		<div id="library"></div>
+		<div id="icon-delete" hidden><button type="button" class="danger">Usuń ikonkę z biblioteki</button></div>
 		<label>Nowa ikonka (PNG lub JPG, najlepiej kwadrat)<input type="file" id="icon-file" accept="image/*"></label>
 		<div id="icon-new" hidden><img id="icon-preview" alt="Podgląd ikonki"><label>Powiększenie<input type="range" id="icon-zoom" min="0.5" max="2" step="0.05" value="1"></label></div>
 		<details><summary>Prompt do AI</summary>
@@ -133,7 +134,7 @@ const FIELD_NAMES = {
 	title: "Nazwa", body: "Treść", category: "Kategoria", points: "Punkty na mapie (dodaj punkt albo włącz komunikat)",
 	icon: "Ikonka (punkt na mapie jej wymaga)", posterAlt: "Opis plakatu", actionUrl: "Przycisk (tekst i adres https://)",
 	actionLabel: "Tekst przycisku", visibleFrom: "Data od", visibleTo: "Data do", eventStart: "Początek wydarzenia",
-	eventEnd: "Koniec wydarzenia", image: "Obraz",
+	eventEnd: "Koniec wydarzenia", image: "Obraz", iconInUse: "Ikonka (używa jej inny wpis)",
 };
 const number = new Intl.NumberFormat("pl");
 const shortDay = (day) => new Intl.DateTimeFormat("pl", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(day));
@@ -362,17 +363,21 @@ function renderPoints() {
 }
 
 let icons = [];
+const deletedIcons = new Set();
 async function renderLibrary() {
-	const draw = () => $("library").replaceChildren(...icons.map((key, i) => {
+	const draw = () => {
+		$("icon-delete").hidden = !icons.includes(icon) || places.some((p) => p.icon === icon);
+		$("library").replaceChildren(...icons.map((key, i) => {
 		const button = el("button", { type: "button", onclick: () => { icon = key; iconSource = null; $("icon-new").hidden = true; $("icon-file").value = ""; draw(); renderPoints(); } }, el("img", { src: imageUrl(key), alt: "" }));
 		button.setAttribute("aria-label", `Ikonka ${i + 1} z biblioteki`);
 		button.setAttribute("aria-pressed", String(icon === key));
 		return button;
 	}));
+	};
 	draw();
-	// KV lists a new key with a delay, so keep the ones we already know
+	// KV's list lags behind: keep the new icons we know of, leave out the deleted ones
 	const listed = await api("icons").catch(() => ({ icons: [] }));
-	icons = [...new Set([...icons, ...listed.icons, ...places.map((p) => p.icon).filter(Boolean)])];
+	icons = [...new Set([...icons, ...listed.icons, ...places.map((p) => p.icon).filter(Boolean)])].filter((key) => !deletedIcons.has(key));
 	draw();
 }
 
@@ -403,6 +408,7 @@ async function drawIcon() {
 	icon = { blob, url: URL.createObjectURL(blob) };
 	$("icon-preview").src = icon.url;
 	$("icon-new").hidden = false;
+	$("icon-delete").hidden = true;
 	$("library").querySelectorAll("[aria-pressed=true]").forEach((b) => b.setAttribute("aria-pressed", "false"));
 	renderPoints();
 }
@@ -441,6 +447,15 @@ $("poster-file").addEventListener("change", showError(async (e) => {
 	const blob = await toBlob(canvas, "image/jpeg", 0.85);
 	poster = { blob, url: URL.createObjectURL(blob) };
 	renderPoster();
+}));
+$("icon-delete").addEventListener("click", showError(async () => {
+	if (!confirm("Usunąć tę ikonkę z biblioteki? Tego nie da się cofnąć.")) return;
+	await api(`icons/${icon}`, { method: "DELETE" });
+	deletedIcons.add(icon);
+	icons = icons.filter((key) => key !== icon);
+	icon = null;
+	renderPoints();
+	renderLibrary();
 }));
 $("poster-remove").addEventListener("click", () => { poster = null; $("poster-file").value = ""; field.posterAlt.value = ""; renderPoster(); });
 $("add-point").addEventListener("click", showError(() => {
@@ -483,6 +498,7 @@ form.addEventListener("submit", showError(async (event) => {
 	await api(editing ? `places/${editing}` : "places", {
 		method: editing ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(place),
 	});
+	if (icon) deletedIcons.delete(icon);
 	if (icon && !icons.includes(icon)) icons.unshift(icon);
 	$("editor").close();
 	await load();
