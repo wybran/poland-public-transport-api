@@ -18,7 +18,7 @@
 	// ACCESS_*: Cloudflare Access in front of /admin, not secret. Without ACCESS_AUD (the application's AUD tag) the panel is closed.
 	"vars": {
 		"NEWS_SCRAPER": "on",
-		"ACCESS_TEAM_DOMAIN": "https://react-cloudflare-test-pages.cloudflareaccess.com",
+		"ACCESS_TEAM_DOMAIN": "https://wybran.cloudflareaccess.com",
 		"ACCESS_AUD": "0b5cbef971a267d6e61283e8cd472a7187c4e4fac727bd1a279e8df417a06869"
 	},
 	// Announcements and news posts already pushed. No id: Wrangler creates the namespace on first deploy.
