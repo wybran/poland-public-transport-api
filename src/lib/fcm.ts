@@ -1,7 +1,7 @@
 /**
  * Firebase Cloud Messaging (HTTP v1) from a Worker, without the Admin SDK:
  * a service account's key signs a JWT (RS256, WebCrypto), Google swaps it for
- * an OAuth token, and one POST sends a message to a topic. No device tokens
+ * an OAuth token, and one POST sends a message to topics. No device tokens
  * here — the app subscribes itself to topics.
  */
 
@@ -12,8 +12,8 @@ type ServiceAccount = {
 	private_key: string;
 };
 
-export type TopicMessage = {
-	topic: string;
+/** To one topic, or to topics picked by a condition (`'a' in topics || 'b' in topics`, at most 5). */
+export type FcmMessage = ({ topic: string; condition?: never } | { topic?: never; condition: string }) & {
 	title: string;
 	body: string;
 	/** String key/values for the app, e.g. `{ path: "/alert/0" }`. */
@@ -80,7 +80,7 @@ export function fcmSender(serviceAccountJson: string) {
 	const account = JSON.parse(serviceAccountJson) as ServiceAccount;
 	let token: Promise<string> | undefined;
 
-	return async (message: TopicMessage) => {
+	return async (message: FcmMessage) => {
 		token ??= accessToken(account);
 		const res = await fetch(
 			`https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`,
@@ -93,6 +93,7 @@ export function fcmSender(serviceAccountJson: string) {
 				body: JSON.stringify({
 					message: {
 						topic: message.topic,
+						condition: message.condition,
 						notification: { title: message.title, body: message.body },
 						data: message.data,
 						android: {

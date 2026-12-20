@@ -5,20 +5,41 @@ import { CACHE, edgeCache } from "../../../lib/cache";
 import type { AppEnv } from "../../../lib/env";
 import { errorResponse, NotFoundError } from "../../../lib/errors";
 import { errorResponses, jsonBody, jsonResponse, slugParam } from "../../../lib/openapi";
-import { activePlaces, recordStats } from "../places-store";
-import { IMAGE_KEY, zPlacesResponse, zStatsInput } from "../schema/places";
+import { activePlaces, recordStats, sharedPlace } from "../places-store";
+import { IMAGE_KEY, SHARE_KEY, zPlacesResponse, zSharedPlace, zStatsInput } from "../schema/places";
 
 /** Events, places and ads managed in the panel (src/admin). */
-export const places = new Hono<AppEnv>().get(
-	"/",
-	edgeCache(CACHE.ALERTS),
-	describeRoute({
-		operationId: "getZgPlaces",
-		description: "Events, places and ads to show in the app today, on the map and/or as a notice.",
-		responses: { 200: jsonResponse(zPlacesResponse, "Places") },
-	}),
-	async (c) => c.json({ places: await activePlaces(c.env.DB) }),
-);
+export const places = new Hono<AppEnv>()
+	.get(
+		"/",
+		edgeCache(CACHE.ALERTS),
+		describeRoute({
+			operationId: "getZgPlaces",
+			description: "Events, places and ads to show in the app today, on the map and/or as a notice.",
+			responses: { 200: jsonResponse(zPlacesResponse, "Places") },
+		}),
+		async (c) => c.json({ places: await activePlaces(c.env.DB) }),
+	)
+	.get(
+		"/shared/:key",
+		describeRoute({
+			operationId: "getZgSharedPlace",
+			description: "The place behind a link from the panel or a notification, also before it is published (`active`).",
+			responses: {
+				200: jsonResponse(zSharedPlace, "Place"),
+				400: errorResponses[400],
+				404: errorResponses[404],
+			},
+		}),
+		slugParam("key", SHARE_KEY),
+		async (c) => {
+			// A preview shows the last save at once, and a place switched off must not linger in a cache
+			c.header("Cache-Control", "no-store");
+			const place = await sharedPlace(c.env.DB, c.req.valid("param").key);
+			if (!place) throw new NotFoundError("Unknown place");
+			return c.json(place);
+		},
+	);
 
 export const images = new Hono<AppEnv>().get(
 	"/:key",

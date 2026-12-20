@@ -1,5 +1,5 @@
 import { todayInPoland } from "./gtfs/store";
-import type { PlaceInput, zPlace, zStatsInput } from "./schema/places";
+import type { PlaceInput, zPlace, zSharedPlace, zStatsInput } from "./schema/places";
 import type { z } from "../../lib/zod";
 
 type Row = {
@@ -21,6 +21,8 @@ type Row = {
 	visible_to: string;
 	event_start: string | null;
 	event_end: string | null;
+	share_key: string;
+	pushed_at: string | null;
 };
 
 const COLUMNS = [
@@ -35,7 +37,9 @@ const toValues = (p: PlaceInput) => [
 	p.visibleTo, p.eventStart, p.eventEnd,
 ];
 
-const toPlaceInput = (row: Row): PlaceInput & { id: number } => ({
+type SavedPlace = PlaceInput & { id: number; shareKey: string; pushedAt: string | null };
+
+const toSaved = (row: Row): SavedPlace => ({
 	id: row.id,
 	kind: row.kind,
 	sponsored: row.sponsored === 1,
@@ -54,9 +58,34 @@ const toPlaceInput = (row: Row): PlaceInput & { id: number } => ({
 	visibleTo: row.visible_to,
 	eventStart: row.event_start,
 	eventEnd: row.event_end,
+	shareKey: row.share_key,
+	pushedAt: row.pushed_at,
 });
 
 const imagePath = (key: string | null) => key && `/v1/zg/images/${key}`;
+
+/** What the app gets. */
+const toPublic = (p: SavedPlace): z.infer<typeof zPlace> => ({
+	id: p.id,
+	kind: p.kind,
+	sponsored: p.sponsored || p.kind === "ad",
+	title: p.title,
+	category: p.category,
+	body: p.body,
+	notice: p.notice,
+	points: p.points,
+	icon: imagePath(p.icon),
+	poster: imagePath(p.poster),
+	posterAlt: p.posterAlt,
+	action: p.actionLabel && p.actionUrl ? { label: p.actionLabel, url: p.actionUrl } : null,
+	visibleTo: p.visibleTo,
+	eventStart: p.eventStart,
+	eventEnd: p.eventEnd,
+});
+
+/** Same rule as in activePlaces. */
+export const isActive = (p: SavedPlace) =>
+	p.enabled && p.visibleFrom <= todayInPoland() && todayInPoland() <= p.visibleTo;
 
 /** Places the app shows today. */
 export async function activePlaces(db: D1Database): Promise<z.infer<typeof zPlace>[]> {
@@ -64,33 +93,34 @@ export async function activePlaces(db: D1Database): Promise<z.infer<typeof zPlac
 		.prepare("SELECT * FROM places WHERE enabled = 1 AND ?1 BETWEEN visible_from AND visible_to ORDER BY id")
 		.bind(todayInPoland())
 		.all<Row>();
-	return results.map(toPlaceInput).map((p) => ({
-		id: p.id,
-		kind: p.kind,
-		sponsored: p.sponsored || p.kind === "ad",
-		title: p.title,
-		category: p.category,
-		body: p.body,
-		notice: p.notice,
-		points: p.points,
-		icon: imagePath(p.icon),
-		poster: imagePath(p.poster),
-		posterAlt: p.posterAlt,
-		action: p.actionLabel && p.actionUrl ? { label: p.actionLabel, url: p.actionUrl } : null,
-		visibleTo: p.visibleTo,
-		eventStart: p.eventStart,
-		eventEnd: p.eventEnd,
-	}));
+	return results.map(toSaved).map(toPublic);
 }
+
+/** The place behind a link, published or not. */
+export async function sharedPlace(db: D1Database, key: string): Promise<z.infer<typeof zSharedPlace> | null> {
+	const row = await db.prepare("SELECT * FROM places WHERE share_key = ?").bind(key).first<Row>();
+	if (!row) return null;
+	const place = toSaved(row);
+	return { ...toPublic(place), active: isActive(place) };
+}
+
+export async function savedPlace(db: D1Database, id: number) {
+	const row = await db.prepare("SELECT * FROM places WHERE id = ?").bind(id).first<Row>();
+	return row && toSaved(row);
+}
+
+export const markPushed = (db: D1Database, id: number, at: string) =>
+	db.prepare("UPDATE places SET pushed_at = ? WHERE id = ?").bind(at, id).run();
 
 export async function allPlaces(db: D1Database) {
 	const { results } = await db.prepare("SELECT * FROM places ORDER BY id DESC").all<Row>();
-	return results.map(toPlaceInput);
+	return results.map(toSaved);
 }
 
 export async function createPlace(db: D1Database, place: PlaceInput) {
 	const { meta } = await db
-		.prepare(`INSERT INTO places (${COLUMNS.join(", ")}) VALUES (${COLUMNS.map(() => "?").join(", ")})`)
+		.prepare(`INSERT INTO places (${COLUMNS.join(", ")}, share_key)
+			VALUES (${COLUMNS.map(() => "?").join(", ")}, lower(hex(randomblob(8))))`)
 		.bind(...toValues(place))
 		.run();
 	return meta.last_row_id;

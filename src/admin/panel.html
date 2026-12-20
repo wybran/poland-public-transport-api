@@ -119,6 +119,14 @@ fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 16px; ma
 		<label>Tekst<input name="actionLabel" maxlength="30" placeholder="np. Zobacz program"></label>
 		<label>Adres<input name="actionUrl" type="url" maxlength="500" placeholder="https://"></label>
 	</div></fieldset>
+	<fieldset id="share"><legend>Link i powiadomienie</legend>
+		<label>Link do wpisu<input id="link" readonly></label>
+		<p class="hint">Otwiera wpis w apce, a bez niej podgląd na stronie. Działa też dla wyłączonego wpisu, więc możesz go pokazać przed publikacją. Pokazuje ostatnio zapisaną wersję.</p>
+		<div><button type="button" id="link-copy">Kopiuj link</button> <span class="hint" id="link-copied" role="status"></span></div>
+		<label>Treść powiadomienia<textarea id="push-text" rows="2" maxlength="180"></textarea></label>
+		<p class="hint" id="push-hint"></p>
+		<div><button type="button" id="push">Wyślij powiadomienie</button> <span class="hint" id="push-sent" role="status"></span></div>
+	</fieldset>
 	<div id="entry-stats" class="scroll"></div>
 	<p class="error" id="form-error" role="alert"></p>
 	<div class="actions"><button class="main" id="save">Zapisz</button><button type="button" id="cancel">Anuluj</button><button type="button" class="danger" id="delete">Usuń wpis</button></div>
@@ -136,6 +144,7 @@ const FIELD_NAMES = {
 	icon: "Ikonka (punkt na mapie jej wymaga)", posterAlt: "Opis plakatu", actionUrl: "Przycisk (tekst i adres https://)",
 	actionLabel: "Tekst przycisku", visibleFrom: "Data od", visibleTo: "Data do", eventStart: "Początek wydarzenia",
 	eventEnd: "Koniec wydarzenia", image: "Obraz", iconInUse: "Ikonka (używa jej inny wpis)",
+	pushText: "Treść powiadomienia", pushHidden: "Widoczność (powiadomienie można wysłać tylko o wpisie widocznym w apce)",
 };
 const number = new Intl.NumberFormat("pl");
 const shortDay = (day) => new Intl.DateTimeFormat("pl", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(day));
@@ -307,7 +316,8 @@ function openEditor(place) {
 	$("icon-new").hidden = true;
 	$("copied").textContent = "";
 	$("form-error").textContent = "";
-	$("delete").hidden = !place;
+	$("delete").hidden = $("share").hidden = !place;
+	if (place) renderShare(place);
 	$("editor-title").textContent = place ? "Edytuj wpis" : "Nowy wpis";
 	const days = place ? stats.places.filter((row) => row.placeId === place.id) : [];
 	$("entry-stats").replaceChildren(...(days.length ? [el("h3", {}, "Statystyki dzienne"),
@@ -319,6 +329,21 @@ function openEditor(place) {
 	startMap();
 	renderPoints();
 	if (points.length) map?.jumpTo({ center: [points[0].x, points[0].y] });
+}
+
+const pushedText = (place) => (place.pushedAt
+	? `Ostatnio wysłane: ${new Intl.DateTimeFormat("pl", { dateStyle: "medium", timeStyle: "short" }).format(new Date(place.pushedAt))}` : "");
+
+function renderShare(place) {
+	$("link").value = `https://mzk.wybran.dev/wpis/${place.shareKey}`;
+	$("link-copied").textContent = "";
+	$("push-text").value = place.body.replace(/\s+/g, " ").slice(0, 180);
+	const [name, visible] = state(place);
+	$("push").disabled = !visible;
+	$("push-hint").textContent = visible
+		? `Dostaną je osoby, które włączyły „Nowości w aplikacji”. Tytuł to nazwa wpisu${place.sponsored || place.kind === "ad" ? ", a przed treścią pojawi się „Reklama”" : ""}.`
+		: `Powiadomienie można wysłać, gdy wpis jest widoczny w apce. Teraz: ${name.toLowerCase()}.`;
+	$("push-sent").textContent = pushedText(place);
 }
 
 function syncKind() {
@@ -533,6 +558,25 @@ $("delete").addEventListener("click", showError(async () => {
 	await api(`places/${editing}`, { method: "DELETE" });
 	$("editor").close();
 	await load();
+}));
+$("link-copy").addEventListener("click", async () => {
+	$("link-copied").textContent = await navigator.clipboard.writeText($("link").value).then(() => "Skopiowano", () => "Przeglądarka nie pozwoliła skopiować");
+});
+$("push").addEventListener("click", showError(async () => {
+	const place = places.find((p) => p.id === editing);
+	const text = $("push-text").value.trim();
+	const again = place.pushedAt ? `\n\nUwaga: to powiadomienie już było. ${pushedText(place)}.` : "";
+	if (!confirm(`Wysłać powiadomienie do wszystkich, którzy włączyli „Nowości w aplikacji”? Tego nie da się cofnąć.\n\n${place.title}\n${text}${again}`)) return;
+	$("push").disabled = true;
+	try {
+		const { pushedAt } = await api(`places/${place.id}/push`, {
+			method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pushText: text }),
+		});
+		place.pushedAt = pushedAt;
+		$("push-sent").textContent = pushedText(place);
+	} finally {
+		$("push").disabled = false;
+	}
 }));
 field.kind.addEventListener("change", syncKind);
 $("cancel").addEventListener("click", () => $("editor").close());

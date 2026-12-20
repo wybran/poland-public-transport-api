@@ -66,6 +66,7 @@ All routes are versioned under `/v1`. Within a version fields and error codes ar
 | `GET /v1/zg/news` | 16 newest posts from www.mzk.zgora.pl/aktualnosci: `id`, `slug`, title, date, `imageUrl` (link to MZK's site, or null), `sourceUrl` (the original post) | 15 min |
 | `GET /v1/zg/news/:slug` | One post with its text as `markdown` (links and images point to MZK's site) plus `sourceUrl` | 15 min |
 | `GET /v1/zg/places` | Events, places and ads to show in the app today (managed in the panel): text, map points, icon, poster, button. `sponsored` ones must be labelled as ads | 1 min |
+| `GET /v1/zg/places/shared/:key` | One of them by the key in its link, also before it is published (`active: false`) | - |
 | `GET /v1/zg/images/:key` | Icon (PNG) or poster (JPEG) of a place; never changes | 1 year |
 | `POST /v1/zg/stats` | Anonymous daily counters: active devices (`open`, once a day per device), views and button taps of places. Needs `X-App-Name`, `X-App-Version` and `X-App-Platform` (`ios` / `android`) | - |
 | `GET /v1/zg/stops/:stopId/departures?line=&courseId=` | Real-time departures from a stop. `courseId=2421` returns just that course (a few hundred bytes — for live activities / ongoing notifications); empty list = already left | 10 s |
@@ -138,6 +139,8 @@ The timetable is stored as small JSON files in `public/gtfs/` and shipped with t
 
 ### Panel
 `/admin` manages events, places and ads and shows the statistics. Locally: `pnpm db:local` once, `ADMIN_NO_LOGIN=1` in `.dev.vars`, then http://localhost:8787/admin.
+
+Each entry has a link, `https://mzk.wybran.dev/wpis/<key>`: the app opens it, the website shows a preview to everyone else, also while the entry is switched off. The panel can also send a notification about a visible entry to the app's `news-<lang>` topics, with `data.place = <key>`; it needs the `FIREBASE_SERVICE_ACCOUNT` secret. A local panel (`ADMIN_NO_LOGIN=1`) only reaches development builds (`dev-news-<lang>`).
 
 In production it is closed (404) until Cloudflare Access is set up. Once, before the first deploy:
 1. `pnpm wrangler d1 create mzk-panel --location weur`, then add the printed `database_id` to `d1_databases` in `wrangler.jsonc`. The `IMAGES_KV` namespace is created on deploy.

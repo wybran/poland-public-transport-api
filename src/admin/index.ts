@@ -2,11 +2,23 @@ import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { describeRoute } from "hono-openapi";
 import type { AppEnv } from "../lib/env";
-import { errorResponse, NotFoundError } from "../lib/errors";
+import { errorResponse, NotFoundError, UpstreamError } from "../lib/errors";
+import { fcmSender } from "../lib/fcm";
 import { idParam, jsonBody, query, slugParam } from "../lib/openapi";
 import { z } from "../lib/zod";
-import { allPlaces, createPlace, deletePlace, imageInUse, readStats, updatePlace } from "../providers/zielona-gora/places-store";
-import { IMAGE_KEY, zPlaceInput } from "../providers/zielona-gora/schema/places";
+import {
+	allPlaces,
+	createPlace,
+	deletePlace,
+	imageInUse,
+	isActive,
+	markPushed,
+	readStats,
+	savedPlace,
+	updatePlace,
+} from "../providers/zielona-gora/places-store";
+import { placeMessage } from "../providers/zielona-gora/place-push";
+import { IMAGE_KEY, zPlaceInput, zPushInput } from "../providers/zielona-gora/schema/places";
 import { requireAccess } from "./access";
 import { deleteUnusedPosters } from "./clean-images";
 import { imageKey } from "./image-key";
@@ -61,6 +73,31 @@ export const admin = new Hono<AppEnv>()
 		if (!(await deletePlace(c.env.DB, c.req.valid("param").id))) throw new NotFoundError("Unknown place");
 		cleanUp(c);
 		return c.body(null, 204);
+	})
+	.post("/api/places/:id/push", hidden, idParam("id"), jsonBody(zPushInput), async (c) => {
+		const place = await savedPlace(c.env.DB, c.req.valid("param").id);
+		if (!place) throw new NotFoundError("Unknown place");
+		// Everyone would open a preview
+		if (!isActive(place)) {
+			return errorResponse(c, 400, { error: "Place not visible", code: "INVALID_PARAMETER", param: "pushHidden" });
+		}
+		if (!c.env.FIREBASE_SERVICE_ACCOUNT) throw new UpstreamError("FIREBASE_SERVICE_ACCOUNT missing");
+		const message = placeMessage(
+			{ ...place, sponsored: place.sponsored || place.kind === "ad" },
+			c.req.valid("json").pushText,
+			// The panel without a login runs on localhost: never notify real users from there
+			c.env.ADMIN_NO_LOGIN === "1",
+		);
+		try {
+			await fcmSender(c.env.FIREBASE_SERVICE_ACCOUNT)(message);
+		} catch (cause) {
+			console.error("place push: send failed", { id: place.id, error: String(cause) });
+			throw new UpstreamError("Notification not sent", { cause });
+		}
+		const pushedAt = new Date().toISOString();
+		await markPushed(c.env.DB, place.id, pushedAt);
+		console.log("place push: sent", { id: place.id });
+		return c.json({ pushedAt });
 	})
 
 	.get("/api/stats", hidden, query({ days: z.coerce.number().int().min(1).max(366).default(30) }), async (c) =>

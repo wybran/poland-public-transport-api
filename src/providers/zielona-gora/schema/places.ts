@@ -3,6 +3,9 @@ import { z, zLocation } from "../../../lib/zod.ts";
 /** Key of an uploaded image: kind, hash of its bytes, format. */
 export const IMAGE_KEY = /^(icon-[0-9a-f]{32}\.png|poster-[0-9a-f]{32}\.jpg)$/;
 
+/** Key in a place's link, see migrations/0002. */
+export const SHARE_KEY = /^[0-9a-f]{16}$/;
+
 const zDay = z.iso.date();
 const zMinute = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "expected YYYY-MM-DDTHH:MM");
 
@@ -70,6 +73,12 @@ export const zPlace = z.object({
 });
 
 export const zPlacesResponse = z.object({ places: z.array(zPlace) });
+
+export const zSharedPlace = zPlace.extend({
+	active: z.boolean().meta({ description: "`false` = a preview: switched off, not started yet or over" }),
+});
+
+export const zPushInput = z.object({ pushText: z.string().trim().min(1).max(180) });
 
 export const zStatsInput = z.object({
 	open: z.boolean().optional().meta({
