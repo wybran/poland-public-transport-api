@@ -1,3 +1,4 @@
+import { BUS_SIZES, busSize } from "../bus-size";
 import { asObject, z, zLocation, zText } from "./common";
 
 const zDirection = z.enum(["P", "T", "Z", ""]);
@@ -35,6 +36,10 @@ export const zVehicle = z.object({
 		description: "Heading in degrees (0 = north, clockwise); -1 when unknown",
 	}),
 	isElectric: z.boolean(),
+	size: z.enum(BUS_SIZES).nullable().meta({
+		description:
+			"Bus length, from its fleet number: mini = 6 m, standard = 10-12 m, articulated = 18 m. null = not a known fleet number",
+	}),
 	finalStop: z.string(),
 	initialStop: z.string(),
 });
@@ -102,6 +107,7 @@ const zRawVehicle = z
 			vehicleType: v[23],
 			bearing: v[27] ?? -1,
 			isElectric: v[28] === 1,
+			size: busSize(v[0]),
 			finalStop: v[25],
 			initialStop: v[26],
 		}),

@@ -56,7 +56,7 @@ All routes are versioned under `/v1`. Within a version fields and error codes ar
 | Route | Description | Cache |
 |-------|-------------|-------|
 | `GET /v1/zg/status` | Health in one call: is MZK answering, is the timetable valid today and for how many more days, active announcements. Always `200` | 10 s |
-| `GET /v1/zg/vehicles?line=&vehicle=&courseId=` | Vehicles on the road: position, bearing, line, direction, delay, `courseId`. Filters (combinable): `line=27` or `27,14`, `vehicle=328`, `courseId=2421` | 10 s |
+| `GET /v1/zg/vehicles?line=&vehicle=&courseId=` | Vehicles on the road: position, bearing, line, direction, delay, `courseId`, `size` (`mini`, `standard`, `articulated` or null). Filters (combinable): `line=27` or `27,14`, `vehicle=328`, `courseId=2421` | 10 s |
 | `GET /v1/zg/vehicles/:vehicleNumber/timetable` | Upcoming stops of the vehicle's current course with ETA (`vehicleNumber` = `vehicleId` from `/zg/vehicles`) | 10 s |
 | `GET /v1/zg/stops` | All stops with location | 1 h |
 | `GET /v1/zg/stops/search?q=&near=` | Find stops by name (diacritics-insensitive, `q=lezyca` finds Łężyca) and/or nearest to `lat,lon` | 5 min |
